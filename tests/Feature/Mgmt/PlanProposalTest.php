@@ -204,6 +204,31 @@ class PlanProposalTest extends TestCase
     }
 
     #[Test]
+    public function the_billing_role_can_only_send_a_proposal_to_a_member(): void
+    {
+        $billing = User::factory()->create();
+        $this->assignSpaceRole($this->space, $billing, 'billing');
+        $plan = $this->plan();
+        $this->createProposal($plan, $this->owner->email)->assertCreated();
+
+        $this->actingAs($billing)
+            ->postJson(route('mgmt.spaces.subscriptions.proposal.store', $this->space), [
+                'plan_id' => $plan->id,
+                'email' => 'stranger@example.com',
+            ])
+            ->assertForbidden();
+
+        $this->assertDatabaseMissing('invites', ['email' => 'stranger@example.com']);
+        // The refused request leaves the open proposal alone.
+        $this->assertSame(1, PlanProposal::open()->where('space_id', $this->space->id)->count());
+
+        $this->postJson(route('mgmt.spaces.subscriptions.proposal.store', $this->space), [
+            'plan_id' => $plan->id,
+            'email' => $this->owner->email,
+        ])->assertCreated();
+    }
+
+    #[Test]
     public function proposals_require_billing_management(): void
     {
         $viewer = User::factory()->create();
