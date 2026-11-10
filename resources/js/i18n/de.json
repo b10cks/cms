@@ -6501,7 +6501,9 @@
       "reasonPlaceholder": "Ticket #4821: Inhaberzugang wiederherstellen",
       "duration": "Dauer",
       "minutes": "{count} Minuten",
-      "submit": "Rechte erhöhen"
+      "submit": "Rechte erhöhen",
+      "stepUpTotp": "Zum Erhöhen brauchst du deinen zweiten Faktor.",
+      "stepUpPassword": "Zum Erhöhen brauchst du dein Passwort."
     },
     "banner": {
       "viewing": {

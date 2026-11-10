@@ -6485,7 +6485,9 @@
       "reasonPlaceholder": "Kayıt #4821: sahip erişimini geri yükle",
       "duration": "Süre",
       "minutes": "{count} dakika",
-      "submit": "Yükselt"
+      "submit": "Yükselt",
+      "stepUpTotp": "Yükseltmek için ikinci faktörünüz gerekir.",
+      "stepUpPassword": "Yükseltmek için şifreniz gerekir."
     },
     "banner": {
       "viewing": {

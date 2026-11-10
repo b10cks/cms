@@ -23,8 +23,6 @@ class ImpersonationService
 {
     public const TOKEN_NAME_PREFIX = 'impersonation:';
 
-    public const REAL_USER_TOKEN_NAME = 'real-user';
-
     public const SESSION_KEY = 'impersonation_id';
 
     public function __construct(private readonly InstanceAuditService $audit) {}
@@ -72,10 +70,11 @@ class ImpersonationService
     }
 
     /**
-     * Ends the impersonation behind the current request. Returns a fresh
-     * token for the operator on the API transport, null for the browser.
+     * Ends the impersonation behind the current request. On the API transport
+     * the impersonation token is deleted and the operator goes on with the
+     * token they started it with. The browser gets its session back.
      */
-    public function stop(Request $request, User $impersonatedUser, User $operator): ?string
+    public function stop(Request $request, User $impersonatedUser, User $operator): void
     {
         $impersonation = $this->currentFor($request, $impersonatedUser);
         $this->end($impersonation, $operator, 'stopped');
@@ -84,12 +83,10 @@ class ImpersonationService
         if ($token instanceof PersonalAccessToken) {
             $token->delete();
 
-            return $operator->createToken(self::REAL_USER_TOKEN_NAME, ['*'])->plainTextToken;
+            return;
         }
 
         $this->restoreOperator($request, $operator);
-
-        return null;
     }
 
     /**

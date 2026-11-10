@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { Button } from '~/components/ui/button'
 import { Dialog, DialogContent, DialogFooter, DialogHeaderCombined } from '~/components/ui/dialog'
-import { SelectField, TextField } from '~/components/ui/form'
+import { InputField, SelectField, TextField } from '~/components/ui/form'
+import type { StepUpCredential } from '~/api/resources/personal-access-tokens'
 import { useRootAccess } from '~/composables/useRootAccess'
 import { ELEVATION_DURATIONS, type ElevationDuration } from '~/types/provider-console'
 
@@ -13,6 +14,10 @@ const elevate = useElevateMutation()
 
 const reason = ref('')
 const duration = ref<ElevationDuration>(30)
+const stepUpFactor = ref<StepUpCredential['factor'] | null>(null)
+const stepUpValue = ref('')
+const stepUpError = ref<string | null>(null)
+const form = useTemplateRef<HTMLFormElement>('form')
 
 const durationOptions = computed(() =>
   ELEVATION_DURATIONS.map((minutes) => ({
@@ -21,21 +26,53 @@ const durationOptions = computed(() =>
   }))
 )
 
-const canSubmit = computed(() => reason.value.trim().length >= 3 && !elevate.isPending.value)
+const canSubmit = computed(
+  () =>
+    reason.value.trim().length >= 3 &&
+    (stepUpFactor.value === null || stepUpValue.value !== '') &&
+    !elevate.isPending.value
+)
 
 watch(open, (isOpen) => {
   if (isOpen) {
     reason.value = ''
     duration.value = 30
+    stepUpFactor.value = null
+    stepUpValue.value = ''
+    stepUpError.value = null
   }
 })
 
+/**
+ * The first request goes out without a credential. The API answers 423 saying
+ * which factor it wants, and the field for it then shows in the form.
+ */
 const submit = () => {
   if (!canSubmit.value) return
 
   elevate.mutate(
-    { reason: reason.value.trim(), duration: duration.value },
-    { onSuccess: () => (open.value = false) }
+    {
+      reason: reason.value.trim(),
+      duration: duration.value,
+      credential: stepUpFactor.value
+        ? { factor: stepUpFactor.value, value: stepUpValue.value }
+        : undefined,
+    },
+    {
+      onSuccess: () => (open.value = false),
+      onError: (error) => {
+        if (error.status === 423) {
+          stepUpFactor.value = error.data?.requires_2fa ? 'totp' : 'password'
+          stepUpValue.value = ''
+          stepUpError.value = null
+          void nextTick(() =>
+            form.value?.querySelector<HTMLInputElement>('[name^="elevate-step-up"]')?.focus()
+          )
+        } else if (error.status === 403 && stepUpFactor.value) {
+          stepUpError.value = error.message
+        }
+      },
+    }
   )
 }
 </script>
@@ -48,6 +85,7 @@ const submit = () => {
         :description="$t('rootAccess.elevate.description')"
       />
       <form
+        ref="form"
         class="space-y-4"
         @submit.prevent="submit"
       >
@@ -64,6 +102,28 @@ const submit = () => {
           name="duration"
           :label="$t('rootAccess.elevate.duration')"
           :options="durationOptions"
+        />
+        <InputField
+          v-if="stepUpFactor === 'totp'"
+          v-model="stepUpValue"
+          name="elevate-step-up-code"
+          autocomplete="one-time-code"
+          inputmode="numeric"
+          required
+          :label="$t('labels.account.apiTokens.stepUpTotpLabel')"
+          :description="$t('rootAccess.elevate.stepUpTotp')"
+          :error="stepUpError"
+        />
+        <InputField
+          v-else-if="stepUpFactor === 'password'"
+          v-model="stepUpValue"
+          name="elevate-step-up-password"
+          type="password"
+          autocomplete="current-password"
+          required
+          :label="$t('labels.account.apiTokens.stepUpPasswordLabel')"
+          :description="$t('rootAccess.elevate.stepUpPassword')"
+          :error="stepUpError"
         />
         <DialogFooter>
           <Button

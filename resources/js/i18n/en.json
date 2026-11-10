@@ -6485,7 +6485,9 @@
       "reasonPlaceholder": "Ticket #4821: restore owner access",
       "duration": "Duration",
       "minutes": "{count} minutes",
-      "submit": "Elevate"
+      "submit": "Elevate",
+      "stepUpTotp": "Elevating needs your second factor.",
+      "stepUpPassword": "Elevating needs your password."
     },
     "banner": {
       "viewing": {
