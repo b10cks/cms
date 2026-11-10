@@ -782,6 +782,53 @@ class AutomationTest extends TestCase
     }
 
     #[Test]
+    public function the_trigger_ability_does_not_show_action_config_or_execution_results(): void
+    {
+        $action = AutomationAction::factory()->create([
+            'space_id' => $this->space->id,
+            'type' => 'webhook',
+            'config' => ['url' => 'https://hooks.example.com/secret-path', 'headers' => ['X-Key' => 'abc']],
+        ]);
+        $automation = Automation::factory()->create([
+            'space_id' => $this->space->id,
+            'action_id' => $action->id,
+            'trigger_type' => 'manual',
+            'trigger_config' => ['table' => 'contents'],
+        ]);
+        AutomationExecution::factory()->completed()->create([
+            'automation_id' => $automation->id,
+            'context' => ['execution_snapshot' => [
+                'automation' => ['id' => $automation->id, 'name' => $automation->name],
+                'action' => ['id' => $action->id, 'name' => $action->name, 'type' => 'webhook', 'config' => $action->config],
+            ]],
+            'result' => ['body' => 'upstream answer'],
+        ]);
+
+        $show = route('mgmt.automations.show', ['space' => $this->space->id, 'automation' => $automation->id]);
+        $executions = route('mgmt.automation-executions.index', ['space' => $this->space->id]);
+
+        $this->actingAs($this->editor);
+
+        $this->getJson($show)
+            ->assertOk()
+            ->assertJsonPath('data.action', ['id' => $action->id, 'name' => $action->name, 'type' => 'webhook']);
+
+        $this->getJson($executions)
+            ->assertOk()
+            ->assertJsonPath('data.0.context.execution_snapshot.action.name', $action->name)
+            ->assertJsonMissingPath('data.0.context.execution_snapshot.action.config')
+            ->assertJsonMissingPath('data.0.automation.action.config')
+            ->assertJsonMissingPath('data.0.result');
+
+        $this->actingAs($this->owner);
+
+        $this->getJson($show)->assertJsonPath('data.action.config.url', 'https://hooks.example.com/secret-path');
+        $this->getJson($executions)
+            ->assertJsonPath('data.0.context.execution_snapshot.action.config.url', 'https://hooks.example.com/secret-path')
+            ->assertJsonPath('data.0.result.body', 'upstream answer');
+    }
+
+    #[Test]
     public function content_tree_discovery_query_returns_active_manual_content_actions(): void
     {
         $this->actingAs($this->editor);
