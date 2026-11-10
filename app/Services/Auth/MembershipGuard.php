@@ -12,8 +12,8 @@ use Illuminate\Validation\ValidationException;
 /**
  * Guards membership mutations against privilege escalation and orphaned
  * resources. Levels come from the role catalog (100–300 for system roles);
- * an actor may never grant a role above their own effective level, nor
- * modify a member who outranks them. Root outranks everyone only while
+ * an actor may never grant a role above their own effective level or with
+ * abilities beyond their own, nor modify a member who outranks them. Root outranks everyone only while
  * elevated; otherwise their own memberships count like anyone else's.
  */
 class MembershipGuard
@@ -67,14 +67,45 @@ class MembershipGuard
         if ($role->level > $this->effectiveTeamLevel($actor, $team)) {
             $this->denyRole();
         }
+
+        if ($actor->isElevatedRoot()) {
+            return;
+        }
+
+        if (array_diff($role->abilities ?? [], $this->authorizationService->abilitiesForTeam($actor, $team)) !== []) {
+            $this->denyAbilities();
+        }
     }
 
+    /**
+     * The level alone says nothing about a custom role: one at level 120 can
+     * carry `space.delete`. So every ability of the role must also be one the
+     * actor holds in the space, or one a system role at or below the actor's
+     * level holds. The second part keeps a team owner able to assign Editor:
+     * they manage the space without holding its content abilities.
+     */
     public function ensureCanAssignSpaceRole(User $actor, Space $space, Role|string $role): void
     {
         $role = $role instanceof Role ? $role : $this->roleService->resolveSpaceRole($role, $space->team);
+        $level = $this->effectiveSpaceLevel($actor, $space);
 
-        if ($role->level > $this->effectiveSpaceLevel($actor, $space)) {
+        if ($role->level > $level) {
             $this->denyRole();
+        }
+
+        if ($actor->isElevatedRoot()) {
+            return;
+        }
+
+        $ceiling = $this->authorizationService->abilitiesForSpace($actor, $space);
+        foreach (config('authorization.roles.space', []) as $systemRole) {
+            if ($systemRole['level'] <= $level) {
+                $ceiling = [...$ceiling, ...$systemRole['abilities']];
+            }
+        }
+
+        if (array_diff($role->abilities ?? [], $ceiling) !== []) {
+            $this->denyAbilities();
         }
     }
 
@@ -144,6 +175,13 @@ class MembershipGuard
     {
         throw ValidationException::withMessages([
             'role' => [__('You cannot assign a role above your own.')],
+        ]);
+    }
+
+    private function denyAbilities(): never
+    {
+        throw ValidationException::withMessages([
+            'role' => [__('You cannot assign a role with rights you do not have yourself.')],
         ]);
     }
 
