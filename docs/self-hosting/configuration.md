@@ -311,6 +311,8 @@ TRACK_TOKEN_USAGE=false        # record per-token request counts and timings
 
 Off by default: every delivery request writes an execution row and updates aggregates, which is real write load on a busy instance. Turn it on when you want per-token usage statistics in **Settings → Access tokens**.
 
+A token's execution limit does not depend on this setting. Requests of a token with a limit are always counted, with one write per request for that token.
+
 ## Billing (optional)
 
 Plan-based subscriptions via LemonSqueezy for multi-tenant installations. Single-team installs can ignore this — spaces work without a subscription provider. See [Plans & pricing](plans-and-pricing.md).
