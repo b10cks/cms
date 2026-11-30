@@ -4,6 +4,7 @@ namespace App\Providers;
 
 use App\Models\Space\Comment;
 use App\Services\Ai\ModelRegistry;
+use App\Support\Reverb\NamedUserRedisClientFactory;
 use App\Observers\Space\CommentObserver;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Foundation\Events\LocaleUpdated;
@@ -14,6 +15,7 @@ use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Cache\RateLimiting\Limit;
 use App\Jobs\Space\ClassifyAssetJob;
 use Illuminate\Support\ServiceProvider;
+use Laravel\Reverb\Servers\Reverb\Publishing\RedisClientFactory;
 use PostHog\PostHog;
 
 class AppServiceProvider extends ServiceProvider
@@ -41,6 +43,9 @@ class AppServiceProvider extends ServiceProvider
         // One registry per request or job: its drivers and model lookup map
         // are built once, then reused by every config row and run.
         $this->app->scoped(ModelRegistry::class);
+
+        // A Redis with a user per app needs the username in Reverb's AUTH.
+        $this->app->bind(RedisClientFactory::class, NamedUserRedisClientFactory::class);
     }
 
     /**
