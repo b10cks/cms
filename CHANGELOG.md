@@ -3,6 +3,10 @@
 All notable changes to b10cks are documented here.
 Commits follow the [Gitmoji](https://gitmoji.dev/) convention.
 
+## [v2026.12.1-f5679803] — 2026-12-1
+
+- ⬆️ Update the PHP and JavaScript dependencies
+
 ## [v2026.11.19-935be76e] — 2026-11-19
 
 - 📝 Record the large image fix release
