@@ -157,15 +157,17 @@ Route::group(['prefix' => 'users'], function () {
 
         // A passkey is a credential that signs in without password or TOTP,
         // so adding or removing one needs the same step-up as minting a token.
-        // `store` needs no step-up of its own: it only accepts the answer to
-        // creation options issued to this session, which already passed it.
+        // `store` needs no step-up or `crucial` budget of its own: it only
+        // accepts the answer to creation options issued to this session, which
+        // already passed both. A 429 there would leave a passkey on the device
+        // that the account does not know.
         Route::get('/passkeys', [UserPasskeyController::class, 'index'])
             ->name('users.me.passkeys.index');
         Route::post('/passkeys/options', [UserPasskeyController::class, 'options'])
             ->middleware(['throttle:crucial', 'not-impersonating', '2fa'])
             ->name('users.me.passkeys.options');
         Route::post('/passkeys', [UserPasskeyController::class, 'store'])
-            ->middleware(['throttle:crucial', 'not-impersonating'])
+            ->middleware(['not-impersonating'])
             ->name('users.me.passkeys.store');
         Route::patch('/passkeys/{passkey}', [UserPasskeyController::class, 'update'])
             ->middleware(['not-impersonating'])
