@@ -218,6 +218,52 @@ class PasskeyTest extends TestCase
     }
 
     #[Test]
+    public function a_deleted_user_cannot_sign_in_with_a_passkey(): void
+    {
+        $user = $this->user();
+        $authenticator = $this->register($user);
+        $this->signOut();
+        $user->delete();
+
+        $options = $this->postJson(route('auth.passkeys.login.options'))->json();
+
+        $this->postJson(route('auth.passkeys.login'), ['credential' => $authenticator->get($options)])
+            ->assertUnprocessable();
+        $this->assertGuest('web');
+    }
+
+    /**
+     * A passkey sign-in skips the TOTP code, so it has to prove the user was
+     * verified, on this site, with the registered key.
+     */
+    #[Test]
+    public function a_sign_in_needs_user_verification_the_own_origin_a_valid_signature_and_the_user_handle(): void
+    {
+        $user = $this->userWithTwoFactor();
+        $authenticator = $this->register($user);
+        $this->signOut();
+
+        $answers = [
+            'no user verification' => fn (array $options) => $authenticator->get($options, userVerified: false),
+            'foreign origin' => fn (array $options) => $authenticator->get($options, origin: 'https://evil.test'),
+            'subdomain origin' => fn (array $options) => $authenticator->get($options, origin: 'https://x.app.b10cks.test'),
+            'no user handle' => fn (array $options) => $authenticator->get($options, withUserHandle: false),
+            'foreign signature' => fn (array $options) => array_replace_recursive(
+                $authenticator->get($options),
+                ['response' => ['signature' => $authenticator->get(['challenge' => 'AAAA'] + $options)['response']['signature']]],
+            ),
+        ];
+
+        foreach ($answers as $case => $answer) {
+            $options = $this->postJson(route('auth.passkeys.login.options'))->assertOk()->json();
+            $response = $this->postJson(route('auth.passkeys.login'), ['credential' => $answer($options)]);
+
+            $this->assertSame(422, $response->status(), $case);
+            $this->assertGuest('web');
+        }
+    }
+
+    #[Test]
     public function a_confirmation_passes_the_step_up_until_the_window_closes(): void
     {
         $user = $this->userWithTwoFactor();

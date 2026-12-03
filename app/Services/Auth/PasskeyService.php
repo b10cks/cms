@@ -165,6 +165,8 @@ class PasskeyService
         return DB::connection((new UserPasskey)->getConnectionName())->transaction(function () use ($publicKeyCredential, $response, $options, $user) {
             $passkey = UserPasskey::query()
                 ->where('credential_hash', $this->hash($publicKeyCredential->rawId))
+                // Deleting a user is soft, so the passkey outlives the account.
+                ->whereHas('user')
                 ->lockForUpdate()
                 ->first();
 

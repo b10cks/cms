@@ -68,12 +68,14 @@ class SoftwareAuthenticator
     /**
      * @param  array<string, mixed>  $options  Request options as the server sent them
      * @param  bool  $withUserHandle  Authenticators may leave it out when the user is already known
+     * @param  bool  $userVerified  False for a tap without PIN or biometric
+     * @param  string|null  $origin  Another page than the one the passkey was made on
      * @return array<string, mixed>
      */
-    public function get(array $options, bool $withUserHandle = true): array
+    public function get(array $options, bool $withUserHandle = true, bool $userVerified = true, ?string $origin = null): array
     {
-        $clientData = $this->clientData('webauthn.get', $options['challenge']);
-        $authData = $this->authData($options['rpId'], 0);
+        $clientData = $this->clientData('webauthn.get', $options['challenge'], $origin);
+        $authData = $this->authData($options['rpId'], 0, $userVerified);
 
         openssl_sign($authData.hash('sha256', $clientData, true), $signature, $this->key, OPENSSL_ALGO_SHA256);
 
@@ -85,24 +87,24 @@ class SoftwareAuthenticator
         ]);
     }
 
-    private function clientData(string $type, string $challenge): string
+    private function clientData(string $type, string $challenge, ?string $origin = null): string
     {
         return json_encode([
             'type' => $type,
             'challenge' => $challenge,
-            'origin' => $this->origin,
+            'origin' => $origin ?? $this->origin,
             'crossOrigin' => false,
         ], JSON_UNESCAPED_SLASHES);
     }
 
-    private function authData(string $rpId, int $extraFlags): string
+    private function authData(string $rpId, int $extraFlags, bool $userVerified = true): string
     {
         if ($this->counts) {
             $this->counter++;
         }
 
         return hash('sha256', $rpId, true)
-            .\chr(self::FLAG_USER_PRESENT | self::FLAG_USER_VERIFIED | $extraFlags)
+            .\chr(self::FLAG_USER_PRESENT | ($userVerified ? self::FLAG_USER_VERIFIED : 0) | $extraFlags)
             .pack('N', $this->counter);
     }
 
