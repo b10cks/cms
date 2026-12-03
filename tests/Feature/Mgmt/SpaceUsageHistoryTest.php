@@ -78,7 +78,7 @@ class SpaceUsageHistoryTest extends TestCase
         foreach ([2, 2, 4] as $i => $daysAgo) {
             SpaceTrafficUsageHourly::create([
                 'space_id' => $this->space->id,
-                'hour_timestamp' => now()->subDays($daysAgo)->addHours($i),
+                'hour_timestamp' => now()->subDays($daysAgo)->startOfDay()->addHours($i),
                 'bytes_sent' => 100,
                 'bytes_received' => 0,
                 'request_count' => 0,
