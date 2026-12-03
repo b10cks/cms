@@ -3,6 +3,18 @@
 All notable changes to b10cks are documented here.
 Commits follow the [Gitmoji](https://gitmoji.dev/) convention.
 
+## [v2026.12.3-e318d2db] — 2026-12-3
+
+- 🔒️ Refuse passkeys of deleted users and test the sign-in checks
+- 🐛 Keep the rate limit from losing a passkey the device already stored
+- ⬆️ Update symfony/serializer past two security advisories
+- 🔒️ Use each passkey challenge once across requests and keep several pending
+- 🐛 Word the passkey step-up for both factors and register usePasskeys in the generated auto-imports
+- 📝 Document passkeys and regenerate the API specs
+- ✨ Add passkeys to the login page and the security settings
+- ✨ Sign in and confirm sensitive actions with passkeys
+- ➕ Add web-auth/webauthn-lib for passkeys
+
 ## [v2026.12.3-93803688] — 2026-12-3
 
 - 💚 Keep the usage history test's rows on one day near midnight
