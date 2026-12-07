@@ -23,6 +23,7 @@ class BaseAutomationProcessor
     public function process(string $automationId, array $context = []): void
     {
         $restoreSpace = null;
+        $redactor = new SecretRedactor();
 
         try {
             $this->automation = Automation::query()
@@ -75,6 +76,7 @@ class BaseAutomationProcessor
             }
 
             $templateContext = $this->makeTemplateContext($executionContext);
+            $redactor = SecretRedactor::fromContext($templateContext);
             $result = $handler->execute($actionDefinition['config'], $templateContext);
             $this->usageService->completeExecution($this->currentExecution, is_array($result) ? $result : [
                 'result' => $result,
@@ -88,11 +90,16 @@ class BaseAutomationProcessor
                 ])->save();
             }
         } catch (\Throwable $e) {
+            // Every handler's message is masked before it is stored or logged;
+            // the webhook handler already does so, an email template may not.
+            $message = $redactor->redact($e->getMessage());
+            $safe = $message === $e->getMessage() ? $e : new \RuntimeException($message);
+
             if ($this->currentExecution) {
                 if ($this->currentExecution->started_at) {
-                    $this->usageService->failExecution($this->currentExecution, $e);
+                    $this->usageService->failExecution($this->currentExecution, $safe);
                 } else {
-                    $this->usageService->abortExecution($this->currentExecution, $e);
+                    $this->usageService->abortExecution($this->currentExecution, $safe);
                 }
             }
 
@@ -100,17 +107,17 @@ class BaseAutomationProcessor
                 $this->automation->action->forceFill([
                     'last_executed_at' => now(),
                     'last_execution_status' => 'failed',
-                    'last_execution_error' => $e->getMessage(),
+                    'last_execution_error' => $message,
                 ])->save();
             }
 
             \Log::error('Failed to process automation', [
                 'automation_id' => $automationId,
-                'error' => $e->getMessage(),
-                'trace' => $e->getTraceAsString(),
+                'error' => $message,
+                'trace' => $safe->getTraceAsString(),
             ]);
 
-            throw $e;
+            throw $safe;
         } finally {
             if ($restoreSpace !== null) {
                 $restoreSpace();
