@@ -5,7 +5,7 @@ namespace App\Services\ContentData\Drivers;
 use App\DTOs\ContentData\TranslationDocument;
 use App\Enums\ImportExportFormat;
 use App\Models\Management\Space;
-use DOMDocument;
+use App\Support\UntrustedXml;
 use DOMElement;
 use Illuminate\Http\UploadedFile;
 use Symfony\Component\HttpFoundation\Response;
@@ -73,13 +73,9 @@ class XliffContentDataDriver extends BaseContentDataDriver
 
     public function parse(UploadedFile $file): array
     {
-        $dom = new DOMDocument();
-        $previous = libxml_use_internal_errors(true);
-        $loaded = $dom->load($file->getRealPath());
-        libxml_clear_errors();
-        libxml_use_internal_errors($previous);
+        $dom = UntrustedXml::load($file->getRealPath());
 
-        if (! $loaded) {
+        if ($dom === null) {
             throw new \RuntimeException('Failed to parse XLIFF file');
         }
 
@@ -130,13 +126,9 @@ class XliffContentDataDriver extends BaseContentDataDriver
             return [$error];
         }
 
-        $dom = new DOMDocument();
-        $previous = libxml_use_internal_errors(true);
-        $loaded = $dom->load($file->getRealPath());
-        libxml_clear_errors();
-        libxml_use_internal_errors($previous);
+        $dom = UntrustedXml::load($file->getRealPath());
 
-        if (! $loaded || $dom->documentElement === null) {
+        if ($dom === null) {
             return ['Unable to parse XLIFF file'];
         }
 

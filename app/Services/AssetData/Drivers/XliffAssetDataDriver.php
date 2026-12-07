@@ -4,7 +4,7 @@ namespace App\Services\AssetData\Drivers;
 
 use App\Enums\ImportExportFormat;
 use App\Models\Management\Space;
-use DOMDocument;
+use App\Support\UntrustedXml;
 use Illuminate\Http\UploadedFile;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpFoundation\StreamedResponse;
@@ -64,8 +64,8 @@ class XliffAssetDataDriver extends BaseAssetDataDriver
         $rows = [];
 
         try {
-            $dom = new DOMDocument;
-            @$dom->load($file->getRealPath());
+            $dom = UntrustedXml::load($file->getRealPath())
+                ?? throw new \RuntimeException('Unable to parse XLIFF file');
 
             $files = $dom->getElementsByTagName('file');
             if ($files->length === 0) {
@@ -125,11 +125,15 @@ class XliffAssetDataDriver extends BaseAssetDataDriver
         }
 
         try {
-            $dom = new DOMDocument;
-            @$dom->load($file->getRealPath());
+            $dom = UntrustedXml::load($file->getRealPath());
 
-            $xliffElement = $dom->documentElement;
-            if ($xliffElement->tagName !== 'xliff') {
+            if ($dom === null) {
+                $errors[] = 'Unable to parse XLIFF file';
+
+                return $errors;
+            }
+
+            if ($dom->documentElement->tagName !== 'xliff') {
                 $errors[] = 'Root element must be "xliff"';
 
                 return $errors;
