@@ -101,6 +101,28 @@ class StripeWebhookControllerTest extends TestCase
     }
 
     #[Test]
+    public function an_ended_subscription_falls_back_to_a_running_free_period(): void
+    {
+        $free = Plan::create([
+            'name' => ['en' => 'Free', 'default' => 'Free'],
+            'price' => '0.00',
+            'period' => 'month',
+            'quotas' => ['traffic' => 10],
+            'is_free' => true,
+            'is_public' => true,
+            'is_active' => true,
+            'sort_order' => 0,
+        ]);
+        $linked = $this->linked();
+        $this->stripeReturns($this->stripeSubscription($linked, 'price_growth_month', 'canceled'));
+
+        $this->postEvent('customer.subscription.deleted', ['id' => 'sub_777001', 'object' => 'subscription'])->assertOk();
+
+        $this->assertSame('expired', $linked->fresh()->status);
+        $this->assertSame([$free->id], $this->space->subscriptionPeriods()->open()->pluck('plan_id')->all());
+    }
+
+    #[Test]
     public function a_failed_renewal_marks_the_subscription_past_due(): void
     {
         $linked = $this->linked();

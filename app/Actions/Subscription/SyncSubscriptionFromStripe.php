@@ -34,6 +34,8 @@ class SyncSubscriptionFromStripe
     {
         $localId ??= $remote->metadata['b10cks_subscription_id'] ?? null;
 
+        // The webhooks of one purchase sync the same rows at once, and InnoDB
+        // answers their clashing gap locks with a deadlock that asks for a retry.
         $subscription = DB::transaction(function () use ($remote, $localId): ?Subscription {
             $subscription = $this->resolveLocal($remote->id, $localId);
 
@@ -74,7 +76,7 @@ class SyncSubscriptionFromStripe
             $subscription->save();
 
             return $subscription;
-        });
+        }, attempts: 3);
 
         if ($subscription?->isActive()) {
             $this->retireConflicting($subscription);
