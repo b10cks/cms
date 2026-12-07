@@ -235,6 +235,19 @@ class TeamControllerTest extends TestCase
     }
 
     #[Test]
+    public function a_failed_delete_answers_without_internal_details(): void
+    {
+        $user = User::factory()->create();
+        $parent = Team::factory()->create();
+        $this->assignTeamRole($parent, $user, 'owner');
+        Team::factory()->create(['parent_id' => $parent->id]);
+
+        $this->actingAs($user)->deleteJson(route('mgmt.teams.destroy', $parent))
+            ->assertUnprocessable()
+            ->assertExactJson(['message' => 'Failed to delete team.']);
+    }
+
+    #[Test]
     public function a_second_owner_of_the_parent_sees_a_new_child_immediately(): void
     {
         $creator = User::factory()->create();

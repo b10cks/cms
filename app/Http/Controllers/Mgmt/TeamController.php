@@ -74,9 +74,10 @@ class TeamController extends Controller
 
             return new TeamResource($team);
         } catch (\Exception $e) {
+            report($e);
+
             return response()->json([
                 'message' => 'Failed to create team.',
-                'error' => $e->getMessage(),
             ], 422);
         }
     }
@@ -115,9 +116,10 @@ class TeamController extends Controller
 
             return new TeamResource($team);
         } catch (\Exception $e) {
+            report($e);
+
             return response()->json([
                 'message' => 'Failed to update team.',
-                'error' => $e->getMessage(),
             ], 422);
         }
     }
@@ -134,9 +136,10 @@ class TeamController extends Controller
 
             return response()->noContent();
         } catch (\Exception $e) {
+            report($e);
+
             return response()->json([
                 'message' => 'Failed to delete team.',
-                'error' => $e->getMessage(),
             ], 422);
         }
     }
