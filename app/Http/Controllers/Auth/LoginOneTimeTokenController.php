@@ -24,8 +24,7 @@ class LoginOneTimeTokenController extends AuthController
 
         $cacheKey = 'user:' . $user->id . ':one-time-token';
 
-        $tokens = \Cache::get($cacheKey, []);
-        if (!in_array($request->token, $tokens)) {
+        if (!$this->matchesIssuedToken((string) $request->input('token'), \Cache::get($cacheKey, []))) {
             return response(['message' => __('auth.failed')], 401);
         }
 
@@ -68,5 +67,21 @@ class LoginOneTimeTokenController extends AuthController
         return response()->json([
             'message' => __('auth.login_successful'),
         ]);
+    }
+
+    /**
+     * Compares as strings in constant time. A loose in_array() let PHP coerce
+     * the submitted value against the stored integers.
+     *
+     * @param  array<int, int|string>  $issued
+     */
+    private function matchesIssuedToken(string $token, array $issued): bool
+    {
+        $matched = false;
+        foreach ($issued as $candidate) {
+            $matched = hash_equals((string) $candidate, $token) || $matched;
+        }
+
+        return $matched;
     }
 }

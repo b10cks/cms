@@ -29,7 +29,7 @@ class CreateOneTimeTokenController extends Controller
         $tokens = \Cache::remember('user:' . $user->id . ':one-time-token', 120, function () use ($user) {
             $result = \Cache::get('user:' . $user->id . ':one-time-token', []);
 
-            return array_merge($result, [random_int(100000, 999999)]);
+            return array_merge($result, [(string) random_int(100000, 999999)]);
         });
 
         return $tokens;
