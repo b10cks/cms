@@ -41,10 +41,11 @@ class ContentVersionController extends Controller
 
     public function update(Request $request, Space $space, Content $content, ContentVersion $version): ContentVersionResource
     {
-        $this->authorize('viewHistory', [$content, $space]);
+        $this->authorize('update', [$content, $space]);
         abort_unless($version->content_id === $content->id, 404);
-        abort_if(auth()->id() !== $version->created_by_id, 403, 'You are not allowed to view this version.');
-        $version->message = $request->string('message');
+        abort_if(auth()->id() !== $version->created_by_id, 403, 'You are not allowed to edit this version.');
+        $validated = $request->validate(['message' => ['nullable', 'string', 'max:255']]);
+        $version->message = $validated['message'] ?? null;
         $version->save();
         $version->load(['parent', 'release']);
 
