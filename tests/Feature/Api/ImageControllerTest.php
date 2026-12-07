@@ -77,6 +77,19 @@ class ImageControllerTest extends TestCase
     }
 
     #[Test]
+    public function transformations_in_the_query_are_ignored(): void
+    {
+        $service = Mockery::mock(ImageTransformationService::class);
+        $service->shouldNotReceive('processImage');
+        $this->app->instance(ImageTransformationService::class, $service);
+
+        // The URL of the original must serve the original, not a transformation.
+        $this->get('/ilum/storage/users/avatars/image.jpg?w=4000&h=4000&c=fill')
+            ->assertOk()
+            ->assertHeader('Content-Type', 'image/jpeg');
+    }
+
+    #[Test]
     public function it_accepts_jpeg_as_another_name_for_jpg(): void
     {
         $service = Mockery::mock(ImageTransformationService::class);

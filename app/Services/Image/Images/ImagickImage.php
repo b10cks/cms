@@ -61,41 +61,7 @@ class ImagickImage implements ImageInterface
 
     public function fit(int $width, int $height): ImageInterface
     {
-        if ($this->isAnimated()) {
-            return new static($this->transformAnimatedFrames(
-                function (Imagick $frame) use ($width, $height): void {
-                    $this->applyFitToFrame($frame, $width, $height);
-                }
-            ));
-        }
-
-        $originalWidth = $this->getWidth();
-        $originalHeight = $this->getHeight();
-
-        $ratioOriginal = $originalWidth / $originalHeight;
-        $ratioTarget = $width / $height;
-
-        $cloned = clone $this->imagick;
-
-        if ($ratioOriginal > $ratioTarget) {
-            // Image is wider than target ratio
-            $newHeight = $height;
-            $newWidth = round($height * $ratioOriginal);
-            $cloned->resizeImage($newWidth, $newHeight, Imagick::FILTER_LANCZOS, 1);
-
-            $leftOffset = ($newWidth - $width) / 2;
-            $cloned->cropImage($width, $newHeight, $leftOffset, 0);
-        } else {
-            // Image is taller than target ratio
-            $newWidth = $width;
-            $newHeight = round($width / $ratioOriginal);
-            $cloned->resizeImage($newWidth, $newHeight, Imagick::FILTER_LANCZOS, 1);
-
-            $topOffset = ($newHeight - $height) / 2;
-            $cloned->cropImage($newWidth, $height, 0, $topOffset);
-        }
-
-        return new static($cloned);
+        return $this->fitFocus(50, 50, $width, $height);
     }
 
     public function smartFit(int $width, int $height): ImageInterface
@@ -107,44 +73,17 @@ class ImagickImage implements ImageInterface
 
     public function fitFocus(float $focusX, float $focusY, int $width, int $height): ImageInterface
     {
+        $apply = function (Imagick $frame) use ($focusX, $focusY, $width, $height): void {
+            $this->applyCover($frame, $width, $height, $focusX / 100, $focusY / 100);
+        };
+
         if ($this->isAnimated()) {
-            return new static($this->transformAnimatedFrames(
-                function (Imagick $frame) use ($focusX, $focusY, $width, $height): void {
-                    $this->applyFitFocusToFrame($frame, $focusX, $focusY, $width, $height);
-                }
-            ));
+            return new static($this->transformAnimatedFrames($apply));
         }
-
-        $originalWidth = $this->getWidth();
-        $originalHeight = $this->getHeight();
-
-        $ratioOriginal = $originalWidth / $originalHeight;
-        $ratioTarget = $width / $height;
 
         $cloned = clone $this->imagick;
+        $apply($cloned);
 
-        if ($ratioOriginal > $ratioTarget) {
-            $newHeight = $height;
-            $newWidth = round($height * $ratioOriginal);
-        } else {
-            $newWidth = $width;
-            $newHeight = round($width / $ratioOriginal);
-        }
-
-        $cloned->resizeImage($newWidth, $newHeight, Imagick::FILTER_LANCZOS, 1);
-
-        // Calculate focus point in new dimensions
-        $focusXPixel = round(($focusX / 100) * $originalWidth);
-        $focusYPixel = round(($focusY / 100) * $originalHeight);
-
-        $focusXPixel = round($focusXPixel * ($newWidth / $originalWidth));
-        $focusYPixel = round($focusYPixel * ($newHeight / $originalHeight));
-
-        // Calculate crop position
-        $leftOffset = max(0, min($focusXPixel - ($width / 2), $newWidth - $width));
-        $topOffset = max(0, min($focusYPixel - ($height / 2), $newHeight - $height));
-
-        $cloned->cropImage($width, $height, $leftOffset, $topOffset);
         return new static($cloned);
     }
 
@@ -232,65 +171,30 @@ class ImagickImage implements ImageInterface
         return $sequence;
     }
 
-    private function applyFitToFrame(Imagick $frame, int $width, int $height): void
+    /**
+     * Crop the frame to the target's aspect ratio around the focus (0 to 1 on
+     * each axis), then scale it to exactly the target. Scaling first would
+     * turn a 1x50000 pixel strip into a 1000x50000000 bitmap before the crop.
+     */
+    private function applyCover(Imagick $frame, int $width, int $height, float $focusX, float $focusY): void
     {
-        $originalWidth = $frame->getImageWidth();
-        $originalHeight = $frame->getImageHeight();
-        $ratioOriginal = $originalWidth / $originalHeight;
-        $ratioTarget = $width / $height;
+        $sourceWidth = $frame->getImageWidth();
+        $sourceHeight = $frame->getImageHeight();
+        $scale = max($width / $sourceWidth, $height / $sourceHeight);
 
-        if ($ratioOriginal > $ratioTarget) {
-            $newHeight = $height;
-            $newWidth = (int) round($height * $ratioOriginal);
-            $frame->resizeImage($newWidth, $newHeight, Imagick::FILTER_LANCZOS, 1);
+        $regionWidth = max(1, min($sourceWidth, (int) round($width / $scale)));
+        $regionHeight = max(1, min($sourceHeight, (int) round($height / $scale)));
+        $left = (int) round($focusX * $sourceWidth - $regionWidth / 2);
+        $top = (int) round($focusY * $sourceHeight - $regionHeight / 2);
 
-            $leftOffset = (int) round(($newWidth - $width) / 2);
-            $frame->cropImage($width, $newHeight, $leftOffset, 0);
-
-            return;
-        }
-
-        $newWidth = $width;
-        $newHeight = (int) round($width / $ratioOriginal);
-        $frame->resizeImage($newWidth, $newHeight, Imagick::FILTER_LANCZOS, 1);
-
-        $topOffset = (int) round(($newHeight - $height) / 2);
-        $frame->cropImage($newWidth, $height, 0, $topOffset);
-    }
-
-    private function applyFitFocusToFrame(
-        Imagick $frame,
-        float $focusX,
-        float $focusY,
-        int $width,
-        int $height,
-    ): void {
-        $originalWidth = $frame->getImageWidth();
-        $originalHeight = $frame->getImageHeight();
-
-        $ratioOriginal = $originalWidth / $originalHeight;
-        $ratioTarget = $width / $height;
-
-        if ($ratioOriginal > $ratioTarget) {
-            $newHeight = $height;
-            $newWidth = (int) round($height * $ratioOriginal);
-        } else {
-            $newWidth = $width;
-            $newHeight = (int) round($width / $ratioOriginal);
-        }
-
-        $frame->resizeImage($newWidth, $newHeight, Imagick::FILTER_LANCZOS, 1);
-
-        $focusXPixel = (int) round(($focusX / 100) * $originalWidth);
-        $focusYPixel = (int) round(($focusY / 100) * $originalHeight);
-
-        $focusXPixel = (int) round($focusXPixel * ($newWidth / $originalWidth));
-        $focusYPixel = (int) round($focusYPixel * ($newHeight / $originalHeight));
-
-        $leftOffset = (int) max(0, min($focusXPixel - ($width / 2), $newWidth - $width));
-        $topOffset = (int) max(0, min($focusYPixel - ($height / 2), $newHeight - $height));
-
-        $frame->cropImage($width, $height, $leftOffset, $topOffset);
+        $frame->cropImage(
+            $regionWidth,
+            $regionHeight,
+            max(0, min($left, $sourceWidth - $regionWidth)),
+            max(0, min($top, $sourceHeight - $regionHeight)),
+        );
+        $frame->setImagePage(0, 0, 0, 0);
+        $frame->resizeImage($width, $height, Imagick::FILTER_LANCZOS, 1);
     }
 
     private function applyFormatOptionsToFrame(Imagick $frame, string $format, array $options): void

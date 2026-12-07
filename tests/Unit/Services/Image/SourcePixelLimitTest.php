@@ -84,13 +84,43 @@ class SourcePixelLimitTest extends TestCase
         $this->assertTrue($exceeds('<svg xmlns="http://www.w3.org/2000/svg">'));
     }
 
+    #[Test]
+    public function the_output_of_every_frame_counts_against_the_output_cap(): void
+    {
+        config(['ilum.max_animation_pixels' => 500, 'ilum.max_animation_output_pixels' => 1_000]);
+        $this->putGif('animation.gif', 10, 10, frames: 5);
+
+        // 5 frames of 15x15 is 1125 pixels: over, although one frame is not.
+        $this->expectException(ImageSourceTooLargeException::class);
+        $this->expectExceptionMessage('requested output');
+
+        $this->process('animation.gif', new ImageTransformation('fit', ['width' => 15, 'height' => 15], 'gif'));
+    }
+
+    #[Test]
+    public function a_source_over_the_byte_cap_is_not_copied(): void
+    {
+        config(['ilum.max_source_bytes' => 10]);
+        $this->putGif('animation.gif', 10, 10, frames: 1);
+        $before = glob(sys_get_temp_dir().'/ilum_*') ?: [];
+
+        try {
+            $this->process('animation.gif');
+            $this->fail('An oversized source was transformed.');
+        } catch (ImageSourceTooLargeException $e) {
+            $this->assertStringContainsString('MB limit', $e->getMessage());
+        }
+
+        $this->assertSame($before, glob(sys_get_temp_dir().'/ilum_*') ?: [], 'The temporary copy was left behind.');
+    }
+
     /** @return array{data: string, format: string, mime: string}|null */
-    private function process(string $path): ?array
+    private function process(string $path, ?ImageTransformation $transformation = null): ?array
     {
         return app(ImageTransformationManager::class)->processImage(
             Storage::disk('images'),
             $path,
-            new ImageTransformation('resize', ['width' => 5, 'height' => 5], 'gif'),
+            $transformation ?? new ImageTransformation('resize', ['width' => 5, 'height' => 5], 'gif'),
         );
     }
 

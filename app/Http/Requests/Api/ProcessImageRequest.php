@@ -51,6 +51,14 @@ class ProcessImageRequest extends FormRequest
     {
         $params = $this->parseTransformations($this->route('transformations'));
 
+        // Transformations come from the path segment only. Read from the query
+        // as well, `/ilum/…/name?w=…` would transform under the URL of the
+        // original, a cache key the CDN treats as the untransformed file.
+        foreach (self::TRANSFORMATION_KEYS as $key) {
+            $this->query->remove($key);
+            $this->request->remove($key);
+        }
+
         $this->merge([
             ...$this->clampDimensions($params),
             'format' => $this->query('format') === 'jpeg' ? 'jpg' : $this->query('format'),

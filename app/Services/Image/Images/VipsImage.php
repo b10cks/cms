@@ -11,6 +11,9 @@ use Jcupitt\Vips\Interesting;
 
 class VipsImage implements ImageInterface
 {
+    /** How much longer than the target the region smartcrop chooses from may be. */
+    private const float SMART_CROP_SLACK = 2.0;
+
     public function __construct(
         private VipsImageLib $image
     )
@@ -65,10 +68,7 @@ class VipsImage implements ImageInterface
             ));
         }
 
-        $resized = $this->resizeToCover($width, $height);
-        $cropped = $this->cropCentered($resized, $width, $height);
-
-        return new static($cropped);
+        return new static($this->coverCrop($width, $height));
     }
 
     public function smartFit(int $width, int $height): ImageInterface
@@ -80,8 +80,12 @@ class VipsImage implements ImageInterface
         }
 
         // smartcrop scans the image more than once, which a streamed source
-        // does not allow. The copy is of the resized image, so it is small.
-        $resized = $this->resizeToCover($width, $height)->copyMemory();
+        // does not allow. The copy is of the resized image, which the slack
+        // keeps at most SMART_CROP_SLACK times the target.
+        $region = $this->coverRegion($width, $height, 0.5, 0.5, self::SMART_CROP_SLACK);
+        $source = $this->image->crop(...$region);
+        $scale = max($width / $source->width, $height / $source->height);
+        $resized = $source->resize($scale)->copyMemory();
         $cropped = $resized->smartcrop($width, $height, [
             'interesting' => Interesting::ATTENTION,
         ]);
@@ -97,20 +101,7 @@ class VipsImage implements ImageInterface
             ));
         }
 
-        $resized = $this->resizeToCover($width, $height);
-        $resizedWidth = $resized->width;
-        $resizedHeight = $resized->height;
-
-        // Calculate focus point in new dimensions
-        $focusXPixel = (int) round(($focusX / 100) * $resizedWidth);
-        $focusYPixel = (int) round(($focusY / 100) * $resizedHeight);
-
-        // Calculate crop position
-        $leftOffset = max(0, min((int) round($focusXPixel - ($width / 2)), $resizedWidth - $width));
-        $topOffset = max(0, min((int) round($focusYPixel - ($height / 2)), $resizedHeight - $height));
-
-        $cropped = $resized->crop($leftOffset, $topOffset, $width, $height);
-        return new static($cropped);
+        return new static($this->coverCrop($width, $height, $focusX / 100, $focusY / 100));
     }
 
     public function cropResize(int $x, int $y, int $width, int $height, int $targetWidth, int $targetHeight): ImageInterface
@@ -222,22 +213,47 @@ class VipsImage implements ImageInterface
             default => 1.0,
         };
 
-        return max($scale, 0.0001);
+        // Never upscale: a resize names a bound, not a size to blow up to.
+        return max(min($scale, 1.0), 0.0001);
     }
 
-    private function resizeToCover(int $width, int $height): VipsImageLib
+    /**
+     * Crop the source to the target's aspect ratio around the focus, then
+     * scale that region to exactly the target. Scaling first would turn a
+     * 1x50000 pixel strip into a 1000x50000000 bitmap before the crop.
+     */
+    private function coverCrop(int $width, int $height, float $focusX = 0.5, float $focusY = 0.5): VipsImageLib
     {
-        $scale = max($width / $this->image->width, $height / $this->getHeight());
+        $region = $this->image->crop(...$this->coverRegion($width, $height, $focusX, $focusY));
 
-        return $this->image->resize($scale);
+        return $region->thumbnail_image($width, ['height' => $height, 'size' => 'force']);
     }
 
-    private function cropCentered(VipsImageLib $image, int $width, int $height): VipsImageLib
+    /**
+     * The largest source region with the target's aspect ratio, centred on
+     * the focus (0 to 1 on each axis) as far as the edges allow. A slack
+     * above 1 lets the overflowing axis keep that many times more.
+     *
+     * @return array{0: int, 1: int, 2: int, 3: int} left, top, width, height
+     */
+    private function coverRegion(int $width, int $height, float $focusX, float $focusY, float $slack = 1.0): array
     {
-        $leftOffset = max((int) floor(($image->width - $width) / 2), 0);
-        $topOffset = max((int) floor(($image->height - $height) / 2), 0);
+        $sourceWidth = $this->image->width;
+        $sourceHeight = $this->getHeight();
+        $scale = max($width / $sourceWidth, $height / $sourceHeight);
 
-        return $image->crop($leftOffset, $topOffset, $width, $height);
+        $regionWidth = max(1, min($sourceWidth, (int) round($width * $slack / $scale)));
+        $regionHeight = max(1, min($sourceHeight, (int) round($height * $slack / $scale)));
+
+        $left = (int) round($focusX * $sourceWidth - $regionWidth / 2);
+        $top = (int) round($focusY * $sourceHeight - $regionHeight / 2);
+
+        return [
+            max(0, min($left, $sourceWidth - $regionWidth)),
+            max(0, min($top, $sourceHeight - $regionHeight)),
+            $regionWidth,
+            $regionHeight,
+        ];
     }
 
     private function extractFrame(int $index): VipsImageLib
