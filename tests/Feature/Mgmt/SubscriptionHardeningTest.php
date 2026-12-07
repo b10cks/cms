@@ -2,22 +2,23 @@
 
 namespace Tests\Feature\Mgmt;
 
-use App\Actions\Subscription\SyncSubscriptionFromLemonSqueezy;
+use App\Actions\Subscription\SyncSubscriptionFromStripe;
 use App\Models\Management\Plan;
 use App\Models\Management\Space;
 use App\Models\Management\Subscription;
 use App\Models\User;
-use App\Services\LemonSqueezy\LemonSqueezyService;
-use GuzzleHttp\Exception\ClientException;
-use GuzzleHttp\Psr7\Request as Psr7Request;
-use GuzzleHttp\Psr7\Response as Psr7Response;
+use App\Services\Stripe\StripeBilling;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Mockery\MockInterface;
 use PHPUnit\Framework\Attributes\Test;
+use Stripe\Exception\ApiConnectionException;
+use Stripe\Exception\InvalidRequestException;
 use Tests\TestCase;
+use Tests\Traits\BuildsStripeObjects;
 
 class SubscriptionHardeningTest extends TestCase
 {
+    use BuildsStripeObjects;
     use LazilyRefreshDatabase;
 
     private function plan(array $overrides = []): Plan
@@ -28,9 +29,8 @@ class SubscriptionHardeningTest extends TestCase
             'yearly_price' => '290.00',
             'period' => 'month',
             'quotas' => ['traffic' => 1000],
-            'ls_product_id' => '9001',
-            'ls_variant_id' => '1001',
-            'ls_variant_id_yearly' => '2001',
+            'stripe_price_id' => 'price_pro_month',
+            'stripe_price_id_yearly' => 'price_pro_year',
             'is_free' => false,
             'is_public' => true,
             'is_active' => true,
@@ -38,39 +38,15 @@ class SubscriptionHardeningTest extends TestCase
         ], $overrides));
     }
 
-    private function sync(): SyncSubscriptionFromLemonSqueezy
+    private function sync(): SyncSubscriptionFromStripe
     {
-        $this->partialMock(LemonSqueezyService::class, function (MockInterface $mock): void {
-            $mock->shouldReceive('getCustomerPortalUrl')->andReturnNull();
-        });
+        $this->mock(StripeBilling::class);
 
-        return app(SyncSubscriptionFromLemonSqueezy::class);
-    }
-
-    private function lsPayload(Space $space, Subscription $subscription, string $variantId, string $status = 'active'): array
-    {
-        return [
-            'id' => '777001',
-            'attributes' => [
-                'customer_id' => 555,
-                'product_id' => 9001,
-                'variant_id' => (int) $variantId,
-                'product_name' => 'b10cks',
-                'variant_name' => 'Pro',
-                'status' => $status,
-                'first_subscription_item' => ['quantity' => 1],
-                'renews_at' => now()->addMonth()->toIso8601String(),
-                'ends_at' => null,
-                'custom_data' => [
-                    'space_id' => $space->id,
-                    'subscription_id' => $subscription->id,
-                ],
-            ],
-        ];
+        return app(SyncSubscriptionFromStripe::class);
     }
 
     #[Test]
-    public function a_yearly_variant_resolves_the_plan_and_marks_the_interval(): void
+    public function a_yearly_price_resolves_the_plan_and_marks_the_interval(): void
     {
         $space = Space::factory()->create();
         $plan = $this->plan();
@@ -80,13 +56,11 @@ class SubscriptionHardeningTest extends TestCase
             'plan_id' => $plan->id,
             'name' => 'Pro',
             'status' => 'pending',
-            'variant_id' => '2001',
-            'product_id' => '9001',
             'quantity' => 1,
             'billing_interval' => 'year',
         ]);
 
-        $synced = $this->sync()->fromWebhook($this->lsPayload($space, $pending, '2001'));
+        $synced = $this->sync()->fromStripe($this->stripeSubscription($pending, 'price_pro_year'));
 
         $this->assertSame($plan->id, $synced->plan_id);
         $this->assertSame('year', $synced->billing_interval);
@@ -104,14 +78,12 @@ class SubscriptionHardeningTest extends TestCase
             'plan_id' => $plan->id,
             'name' => 'Pro',
             'status' => 'active',
-            'lemon_squeezy_id' => '777001',
-            'variant_id' => '1001',
-            'product_id' => '9001',
+            'stripe_subscription_id' => 'sub_777001',
             'quantity' => 1,
             'quotas' => ['traffic' => 999999], // subsidized deal
         ]);
 
-        $synced = $this->sync()->fromWebhook($this->lsPayload($space, $subscription, '1001'));
+        $synced = $this->sync()->fromStripe($this->stripeSubscription($subscription, 'price_pro_month'));
 
         $this->assertSame(['traffic' => 999999], $synced->quotas);
         $this->assertSame(['traffic' => 999999], $synced->effectiveQuotas());
@@ -124,8 +96,8 @@ class SubscriptionHardeningTest extends TestCase
         $this->plan();
         $other = $this->plan([
             'name' => ['en' => 'Scale', 'default' => 'Scale'],
-            'ls_variant_id' => '3001',
-            'ls_variant_id_yearly' => null,
+            'stripe_price_id' => 'price_scale_month',
+            'stripe_price_id_yearly' => null,
             'quotas' => ['traffic' => 5000],
             'sort_order' => 2,
         ]);
@@ -135,14 +107,12 @@ class SubscriptionHardeningTest extends TestCase
             'plan_id' => $this->planIdByName('Pro'),
             'name' => 'Pro',
             'status' => 'active',
-            'lemon_squeezy_id' => '777001',
-            'variant_id' => '1001',
-            'product_id' => '9001',
+            'stripe_subscription_id' => 'sub_777001',
             'quantity' => 1,
             'quotas' => ['traffic' => 999999],
         ]);
 
-        $synced = $this->sync()->fromWebhook($this->lsPayload($space, $subscription, '3001'));
+        $synced = $this->sync()->fromStripe($this->stripeSubscription($subscription, 'price_scale_month'));
 
         $this->assertSame($other->id, $synced->plan_id);
         $this->assertNull($synced->quotas);
@@ -156,8 +126,8 @@ class SubscriptionHardeningTest extends TestCase
         $this->plan([
             'name' => ['en' => 'Agency Deal', 'default' => 'Agency Deal'],
             'is_public' => false,
-            'ls_variant_id' => '4001',
-            'ls_variant_id_yearly' => null,
+            'stripe_price_id' => 'price_deal_month',
+            'stripe_price_id_yearly' => null,
             'sort_order' => 3,
         ]);
 
@@ -180,15 +150,15 @@ class SubscriptionHardeningTest extends TestCase
         $custom = $this->plan([
             'name' => ['en' => 'Agency Deal', 'default' => 'Agency Deal'],
             'is_public' => false,
-            'ls_variant_id' => '4001',
-            'ls_variant_id_yearly' => null,
+            'stripe_price_id' => 'price_deal_month',
+            'stripe_price_id_yearly' => null,
             'sort_order' => 3,
         ]);
         $ungranted = $this->plan([
             'name' => ['en' => 'Other Deal', 'default' => 'Other Deal'],
             'is_public' => false,
-            'ls_variant_id' => '5001',
-            'ls_variant_id_yearly' => null,
+            'stripe_price_id' => 'price_other_month',
+            'stripe_price_id_yearly' => null,
             'sort_order' => 4,
         ]);
         $custom->spaces()->attach($space->id);
@@ -230,7 +200,7 @@ class SubscriptionHardeningTest extends TestCase
         $user = User::factory()->create();
         $this->assignSpaceRole($space, $user, 'owner');
 
-        $plan = $this->plan(['yearly_price' => null, 'ls_variant_id_yearly' => null]);
+        $plan = $this->plan(['yearly_price' => null, 'stripe_price_id_yearly' => null]);
 
         $response = $this->actingAs($user)->postJson(
             "/mgmt/v1/spaces/{$space->id}/subscriptions/checkout",
@@ -260,14 +230,14 @@ class SubscriptionHardeningTest extends TestCase
     }
 
     #[Test]
-    public function space_creation_rejects_a_yearly_interval_without_a_yearly_variant(): void
+    public function space_creation_rejects_a_yearly_interval_without_a_yearly_price(): void
     {
-        config(['services.lemonsqueezy.api_key' => 'key', 'services.lemonsqueezy.store_id' => '1']);
+        config(['services.stripe.secret' => 'sk_test_123']);
 
         $user = User::factory()->create();
-        // yearly_price set (supportsYearly) but the yearly LS variant is missing —
+        // yearly_price set (supportsYearly) but the yearly Stripe price is missing —
         // must NOT silently create an unpaid Active subscription.
-        $plan = $this->plan(['ls_variant_id_yearly' => null]);
+        $plan = $this->plan(['stripe_price_id_yearly' => null]);
 
         $response = $this->actingAs($user)->postJson(route('mgmt.spaces.store'), [
             'name' => 'My Space',
@@ -292,8 +262,8 @@ class SubscriptionHardeningTest extends TestCase
             'name' => ['en' => 'Free', 'default' => 'Free'],
             'price' => '0.00',
             'yearly_price' => null,
-            'ls_variant_id' => null,
-            'ls_variant_id_yearly' => null,
+            'stripe_price_id' => null,
+            'stripe_price_id_yearly' => null,
             'is_free' => true,
             'sort_order' => 0,
         ]);
@@ -303,9 +273,7 @@ class SubscriptionHardeningTest extends TestCase
             'plan_id' => $paid->id,
             'name' => 'Pro',
             'status' => 'cancelled',
-            'lemon_squeezy_id' => '777001',
-            'variant_id' => '1001',
-            'product_id' => '9001',
+            'stripe_subscription_id' => 'sub_777001',
             'quantity' => 1,
             'ends_at' => now()->addWeeks(2),
         ]);
@@ -321,7 +289,7 @@ class SubscriptionHardeningTest extends TestCase
     }
 
     #[Test]
-    public function cancelling_a_terminal_subscription_survives_an_ls_client_error(): void
+    public function cancelling_a_terminal_subscription_survives_a_stripe_refusal(): void
     {
         $space = Space::factory()->create();
         $user = User::factory()->create();
@@ -333,20 +301,16 @@ class SubscriptionHardeningTest extends TestCase
             'plan_id' => $plan->id,
             'name' => 'Pro',
             'status' => 'unpaid',
-            'lemon_squeezy_id' => '777001',
-            'variant_id' => '1001',
-            'product_id' => '9001',
+            'stripe_subscription_id' => 'sub_777001',
             'quantity' => 1,
             'renews_at' => now()->addMonth(),
         ]);
 
-        $this->partialMock(LemonSqueezyService::class, function (MockInterface $mock): void {
+        $this->mock(StripeBilling::class, function (MockInterface $mock): void {
             $mock->shouldReceive('isConfigured')->andReturnTrue();
-            $mock->shouldReceive('cancelSubscription')->andThrow(new ClientException(
-                'Unprocessable',
-                new Psr7Request('DELETE', 'subscriptions/777001'),
-                new Psr7Response(422),
-            ));
+            $mock->shouldReceive('scheduleCancellation')->andThrow(
+                InvalidRequestException::factory('A canceled subscription can only update its cancellation_details.', 400),
+            );
         });
 
         $response = $this->actingAs($user)->postJson("/mgmt/v1/spaces/{$space->id}/subscriptions/cancel");
@@ -368,8 +332,8 @@ class SubscriptionHardeningTest extends TestCase
         $this->plan();
         $other = $this->plan([
             'name' => ['en' => 'Scale', 'default' => 'Scale'],
-            'ls_variant_id' => '3001',
-            'ls_variant_id_yearly' => null,
+            'stripe_price_id' => 'price_scale_month',
+            'stripe_price_id_yearly' => null,
             'yearly_price' => null,
             'sort_order' => 2,
         ]);
@@ -379,17 +343,14 @@ class SubscriptionHardeningTest extends TestCase
             'plan_id' => $this->planIdByName('Pro'),
             'name' => 'Pro',
             'status' => 'past_due',
-            'lemon_squeezy_id' => '777001',
-            'variant_id' => '1001',
-            'product_id' => '9001',
+            'stripe_subscription_id' => 'sub_777001',
             'quantity' => 1,
         ]);
 
-        $lsResponse = $this->lsPayload($space, $subscription, '3001', status: 'past_due');
-        $this->partialMock(LemonSqueezyService::class, function (MockInterface $mock) use ($lsResponse): void {
+        $remote = $this->stripeSubscription($subscription, 'price_scale_month', 'past_due');
+        $this->mock(StripeBilling::class, function (MockInterface $mock) use ($remote): void {
             $mock->shouldReceive('isConfigured')->andReturnTrue();
-            $mock->shouldReceive('changeSubscriptionVariant')->andReturn($lsResponse);
-            $mock->shouldReceive('getCustomerPortalUrl')->andReturnNull();
+            $mock->shouldReceive('changePrice')->with('sub_777001', 'price_scale_month')->andReturn($remote);
         });
 
         $response = $this->actingAs($user)->postJson(
@@ -415,7 +376,7 @@ class SubscriptionHardeningTest extends TestCase
             'space_id' => $space->id,
             'plan_id' => $plan->id,
             'status' => 'pending',
-            'lemon_squeezy_id' => null,
+            'stripe_subscription_id' => null,
         ]);
 
         $this->actingAs($user)
@@ -426,18 +387,18 @@ class SubscriptionHardeningTest extends TestCase
     }
 
     #[Test]
-    public function discarding_leaves_a_pending_checkout_known_to_lemonsqueezy_alone(): void
+    public function discarding_leaves_a_pending_checkout_known_to_stripe_alone(): void
     {
         $space = Space::factory()->create();
         $user = User::factory()->create();
         $this->assignSpaceRole($space, $user, 'owner');
 
-        // Mid-webhook: LS already knows this subscription — it resolves on its own.
+        // Mid-webhook: Stripe already created the subscription — it resolves on its own.
         $pending = Subscription::factory()->create([
             'space_id' => $space->id,
             'plan_id' => $this->plan()->id,
             'status' => 'pending',
-            'lemon_squeezy_id' => '888001',
+            'stripe_subscription_id' => 'sub_888001',
         ]);
 
         $this->actingAs($user)
@@ -445,6 +406,75 @@ class SubscriptionHardeningTest extends TestCase
             ->assertStatus(204);
 
         $this->assertSame('pending', $pending->fresh()->status);
+    }
+
+    #[Test]
+    public function a_failed_plan_change_never_falls_back_to_a_second_checkout(): void
+    {
+        [$space, $user, $other] = $this->paidSpaceWithOtherPlan();
+
+        $this->mock(StripeBilling::class, function (MockInterface $mock): void {
+            $mock->shouldReceive('isConfigured')->andReturnTrue();
+            $mock->shouldReceive('changePrice')->andThrow(ApiConnectionException::factory('Timeout'));
+            $mock->shouldNotReceive('createCheckout');
+        });
+
+        $this->actingAs($user)
+            ->postJson("/mgmt/v1/spaces/{$space->id}/subscriptions/checkout", ['plan_id' => $other->id])
+            ->assertStatus(500);
+
+        $this->assertSame(1, $space->subscriptions()->count());
+    }
+
+    #[Test]
+    public function a_declined_plan_change_payment_keeps_the_old_plan(): void
+    {
+        [$space, $user, $other, $subscription] = $this->paidSpaceWithOtherPlan();
+
+        // pending_if_incomplete: the price change waits for a payment that failed.
+        $remote = $this->stripeSubscription($subscription, 'price_pro_month', overrides: [
+            'pending_update' => ['subscription_items' => [['price' => ['id' => 'price_scale_month']]]],
+        ]);
+        $this->mock(StripeBilling::class, function (MockInterface $mock) use ($remote): void {
+            $mock->shouldReceive('isConfigured')->andReturnTrue();
+            $mock->shouldReceive('changePrice')->andReturn($remote);
+        });
+
+        $this->actingAs($user)
+            ->postJson("/mgmt/v1/spaces/{$space->id}/subscriptions/checkout", ['plan_id' => $other->id])
+            ->assertStatus(402);
+
+        $this->assertSame($this->planIdByName('Pro'), $subscription->fresh()->plan_id);
+    }
+
+    /** @return array{0: Space, 1: User, 2: Plan, 3: Subscription} */
+    private function paidSpaceWithOtherPlan(): array
+    {
+        config(['services.stripe.secret' => 'sk_test_123']);
+
+        $space = Space::factory()->create();
+        $user = User::factory()->create();
+        $this->assignSpaceRole($space, $user, 'owner');
+
+        $pro = $this->plan();
+        $other = $this->plan([
+            'name' => ['en' => 'Scale', 'default' => 'Scale'],
+            'stripe_price_id' => 'price_scale_month',
+            'stripe_price_id_yearly' => null,
+            'yearly_price' => null,
+            'sort_order' => 2,
+        ]);
+
+        $subscription = Subscription::create([
+            'space_id' => $space->id,
+            'plan_id' => $pro->id,
+            'name' => 'Pro',
+            'status' => 'active',
+            'stripe_subscription_id' => 'sub_777001',
+            'quantity' => 1,
+        ]);
+
+        return [$space, $user, $other, $subscription];
     }
 
     private function planIdByName(string $name): string

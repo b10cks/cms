@@ -8,7 +8,7 @@ namespace App\Enums;
  * action and console commands can't drift via typos.
  *
  * NOTE: the Subscription model's `status` column is intentionally NOT cast to
- * this enum — values originate from LemonSqueezy webhooks and a future/unknown
+ * this enum — values originate from the Stripe sync and a future/unknown
  * status must not break model hydration. Use `->value` when comparing or
  * assigning, and the helper arrays below for grouped checks.
  */

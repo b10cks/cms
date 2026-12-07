@@ -6,7 +6,7 @@ use App\Models\Management\Space;
 use App\Models\Management\SpaceTrafficUsageHourly;
 use App\Models\Management\Subscription;
 use App\Models\User;
-use App\Services\LemonSqueezy\LemonSqueezyService;
+use App\Services\Stripe\StripeBilling;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use PHPUnit\Framework\Attributes\Test;
 use Tests\TestCase;
@@ -117,38 +117,30 @@ class SpaceUsageHistoryTest extends TestCase
     }
 
     #[Test]
-    public function invoices_are_listed_from_lemonsqueezy_for_a_paid_space(): void
+    public function invoices_are_listed_from_stripe_for_a_paid_space(): void
     {
         // Suppress model events: we only need the row to exist for the
         // subscription lookup, and Auditable would target the active space DB's audit log.
         Subscription::withoutEvents(fn () => Subscription::factory()->create([
             'space_id' => $this->space->id,
             'status' => 'active',
-            'ls_customer_id' => '12345',
-            'lemon_squeezy_id' => '777',
+            'stripe_customer_id' => 'cus_123',
+            'stripe_subscription_id' => 'sub_777',
         ]));
 
-        $this->mock(LemonSqueezyService::class, function ($mock) {
+        $this->mock(StripeBilling::class, function ($mock) {
             $mock->shouldReceive('isConfigured')->andReturn(true);
-            // The second invoice belongs to another subscription of the same customer.
-            $mock->shouldReceive('listInvoices')->once()->with(['filter[subscription_id]' => '777'])->andReturn([
-                ['id' => 'inv_1', 'attributes' => ['subscription_id' => 777]],
-                ['id' => 'inv_2', 'attributes' => ['subscription_id' => 888]],
-            ]);
-            $mock->shouldReceive('normalizeInvoice')->andReturn([
-                'id' => 'inv_1',
+            $mock->shouldReceive('invoices')->once()->with('sub_777')->andReturn([[
+                'id' => 'in_1',
+                'number' => 'B10-0001',
                 'total' => 2500,
                 'total_formatted' => '$25.00',
                 'currency' => 'USD',
                 'status' => 'paid',
-                'status_formatted' => 'Paid',
-                'refunded' => false,
-                'card_brand' => 'visa',
-                'card_last_four' => '4242',
-                'billing_reason' => 'renewal',
-                'invoice_url' => 'https://invoice.example/inv_1',
+                'billing_reason' => 'subscription_cycle',
+                'invoice_url' => 'https://invoice.example/in_1',
                 'created_at' => now()->toIso8601String(),
-            ]);
+            ]]);
         });
 
         $this->actingAs($this->owner);
@@ -156,8 +148,8 @@ class SpaceUsageHistoryTest extends TestCase
 
         $response->assertOk();
         $response->assertJsonCount(1, 'data');
-        $response->assertJsonPath('data.0.id', 'inv_1');
+        $response->assertJsonPath('data.0.id', 'in_1');
         $response->assertJsonPath('data.0.total_formatted', '$25.00');
-        $response->assertJsonPath('data.0.invoice_url', 'https://invoice.example/inv_1');
+        $response->assertJsonPath('data.0.invoice_url', 'https://invoice.example/in_1');
     }
 }

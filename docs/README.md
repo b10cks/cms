@@ -94,7 +94,7 @@ Run and operate your own instance:
 - [Overview](self-hosting/index.md) — what's involved, the moving parts, single-team vs. platform
 - [Installation](self-hosting/installation.md) — requirements, install steps, processes, upgrades
 - [Configuration](self-hosting/configuration.md) — the `.env` reference
-- [Plans & pricing](self-hosting/plans-and-pricing.md) — LemonSqueezy, the plan lineup, custom plans, quota overrides
+- [Plans & pricing](self-hosting/plans-and-pricing.md) — Stripe, the plan lineup, custom plans, quota overrides
 
 ## API reference
 

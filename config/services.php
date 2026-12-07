@@ -84,10 +84,11 @@ return [
         'verify_ssl' => env('OPENSEARCH_VERIFY_SSL', true),
     ],
 
-    'lemonsqueezy' => [
-        'api_key' => env('LEMONSQUEEZY_API_KEY'),
-        'store_id' => env('LEMONSQUEEZY_STORE_ID'),
-        'webhook_secret' => env('LEMONSQUEEZY_WEBHOOK_SECRET'),
+    // Space billing on Stripe Managed Payments. Unset means no payment
+    // provider: paid plans can't be bought, free plans still work.
+    'stripe' => [
+        'secret' => env('STRIPE_SECRET'),
+        'webhook_secret' => env('STRIPE_WEBHOOK_SECRET'),
     ],
 
     'google' => [

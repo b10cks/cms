@@ -1,13 +1,10 @@
 interface InvoiceResource {
   id: string
+  number: string | null
   total: number
-  total_formatted: string | null
-  currency: string | null
-  status: string | null
-  status_formatted: string | null
-  refunded: boolean
-  card_brand: string | null
-  card_last_four: string | null
+  total_formatted: string
+  currency: string
+  status: 'draft' | 'open' | 'paid' | 'uncollectible' | 'void' | null
   billing_reason: string | null
   invoice_url: string | null
   created_at: string | null

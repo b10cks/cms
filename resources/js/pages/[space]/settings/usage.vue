@@ -17,12 +17,13 @@ const spaceId = route.params.space as string
 
 const { useUsageHistoryQuery, useUsageTimeseriesQuery } = useUsageHistory(spaceId)
 const { useInvoicesQuery } = useInvoices(spaceId)
-const { useCurrentSubscriptionQuery } = useSubscription(spaceId)
+const { useCurrentSubscriptionQuery, usePortalMutation } = useSubscription(spaceId)
 const { useUsageQuery } = useSpaceUsage(spaceId)
 
 const { data: periods, isLoading: periodsLoading } = useUsageHistoryQuery()
 const { data: invoices, isLoading: invoicesLoading } = useInvoicesQuery()
 const { data: current } = useCurrentSubscriptionQuery()
+const { mutate: openPortal, isPending: isOpeningPortal } = usePortalMutation()
 const { data: liveUsage, isLoading: liveUsageLoading } = useUsageQuery()
 
 useSeoMeta({
@@ -69,11 +70,10 @@ const chartSeries = computed(() => [
     <ContentHeader :header="$t('labels.usage.history.title')">
       <template #actions>
         <Button
-          v-if="current?.billing_portal_url"
+          v-if="current?.has_billing_account"
           variant="outline"
-          as="a"
-          :href="current.billing_portal_url"
-          target="_blank"
+          :loading="isOpeningPortal"
+          @click="openPortal()"
         >
           <Icon name="lucide:external-link" />
           {{ $t('actions.subscriptions.manageBilling') }}

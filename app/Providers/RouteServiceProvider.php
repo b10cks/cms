@@ -146,8 +146,8 @@ class RouteServiceProvider extends ServiceProvider
                 ->name('api.')
                 ->group(base_path('routes/data_api.php'));
 
-            // Webhook endpoints — no auth, signature verified in middleware.
-            // LemonSqueezy callbacks only exist on the billed SaaS deployment.
+            // Webhook endpoints: no auth, each verifies its provider's signature.
+            // Stripe billing callbacks only exist on the billed SaaS deployment.
             if (EditionGate::billingEnabled()) {
                 Route::middleware(['api'])
                     ->prefix('webhooks')

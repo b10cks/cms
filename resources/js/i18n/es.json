@@ -2360,6 +2360,13 @@
         "date": "Fecha",
         "amount": "Importe",
         "status": "Estado"
+      },
+      "status": {
+        "draft": "Borrador",
+        "open": "Abierta",
+        "paid": "Pagada",
+        "uncollectible": "Incobrable",
+        "void": "Anulada"
       }
     },
     "settings": {
@@ -5885,6 +5892,7 @@
       "downgradeScheduled": "Degradación programada — su plan de pago sigue activo hasta el final del periodo de facturación.",
       "resumeSuccess": "Suscripción reanudada.",
       "resumeError": "Error al reanudar la suscripción: {error}",
+      "portalError": "No se pudo abrir la gestión de facturación: {error}",
       "proposalSent": "Solicitud de pago enviada.",
       "proposalRevoked": "Solicitud de pago retirada.",
       "proposalError": "Error en la solicitud de pago: {error}",

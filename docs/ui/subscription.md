@@ -4,7 +4,7 @@ description: "Plans, allowances, billing intervals, what happens when a payment 
 
 # Subscription and billing
 
-Every space has its own subscription, and the plan decides the space's monthly allowances. Payment is handled by LemonSqueezy, the billing provider behind b10cks, which is also who sends your invoices and stores your payment method.
+Every space has its own subscription, and the plan decides the space's monthly allowances. Payment runs through Stripe, and Link, Stripe's checkout service, is the seller of record. Link sends your receipts and invoices, stores your payment method, and shows up on card statements as `LINK.COM*`. Prices are without VAT; tax is added at checkout based on your billing address.
 
 Everything on this page lives under **Settings → Subscription** and **Settings → Usage**, and needs billing permissions, which are explained [further down](#who-may-see-and-change-billing).
 
@@ -33,8 +33,8 @@ Plans are priced per month, and most also offer a discounted yearly price. You p
 | Status | What it means for you |
 | --- | --- |
 | **Active** or **On trial** | Everything the plan includes is available |
-| **Pending** | A checkout was started but never finished. **Retry payment** picks it up again. |
-| **Past due** | A renewal payment failed and is being retried automatically. Your access continues in the meantime. Update your payment method under **Manage billing**. |
+| **Pending** | A checkout was started but never finished. **Complete payment** picks it up again. An unfinished checkout ends after 24 hours, then you can simply choose a plan again. |
+| **Past due** | A renewal payment failed and is being retried automatically. Your access continues in the meantime. Update your payment method under **Manage billing**, and the next retry charges it. |
 | **Cancelled** | You cancelled, and access continues until the end of the period you already paid for. **Resume** any time before then. |
 | **Unpaid** or **Expired** | The subscription lapsed. The space automatically falls back to the Free plan and keeps working with Free allowances. |
 
@@ -47,7 +47,7 @@ Cancelling never cuts you off in the middle of a paid period. The plan stays ful
 - **Current usage** against your plan's allowances.
 - A **traffic chart** for the selected billing period.
 - **The history**, one entry per billing period with the usage that accumulated in it. A period closes when the subscription renews, when the plan changes, or when it is cancelled.
-- **Invoices**, fetched from LemonSqueezy, with download links. **Manage billing** opens LemonSqueezy's own portal for payment methods and receipts.
+- **Invoices**, fetched from Stripe, with links to each invoice. **Manage billing** opens Stripe's billing portal, where you change the payment method and billing address and download invoices. You can also manage the order on [link.com](https://link.com) with the email address you paid with.
 
 ## Who may see and change billing
 

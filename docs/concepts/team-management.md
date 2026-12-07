@@ -78,7 +78,7 @@ Figures that need per-space DB data (activation, weekly active editors, entries 
 
 Definitions as built (`ProviderMetricsService`, `GET provider/metrics?range=6m|12m|24m|ytd`, cached 15 minutes):
 
-- **MRR** is the sum of paid periods running at the end of each month: LemonSqueezy-backed, price above zero, a yearly price divided by 12, counted from the end of a trial. An account is the top-level team, so a new client space of an agency is expansion, not a new account.
+- **MRR** is the sum of paid periods running at the end of each month: backed by a Stripe subscription, price above zero, a yearly price divided by 12, counted from the end of a trial. An account is the top-level team, so a new client space of an agency is expansion, not a new account.
 - **Revenue churn** is contraction plus lost MRR over last month's MRR. **Logo churn** is the share of last month's paying accounts that pay nothing now.
 - **API requests and traffic** come from the CloudFront hourly tables, traffic including asset package downloads, as on the space dashboard.
 - Flows compare month to date with the same days of last month and of the month a year ago. Stocks compare with the value at the end of those months.

@@ -2360,6 +2360,13 @@
         "date": "Date",
         "amount": "Montant",
         "status": "Statut"
+      },
+      "status": {
+        "draft": "Brouillon",
+        "open": "Ouverte",
+        "paid": "Payée",
+        "uncollectible": "Irrécouvrable",
+        "void": "Annulée"
       }
     },
     "settings": {
@@ -5885,6 +5892,7 @@
       "downgradeScheduled": "Rétrogradation planifiée — votre forfait payant reste actif jusqu'à la fin de la période de facturation.",
       "resumeSuccess": "Abonnement repris.",
       "resumeError": "Échec de la reprise de l'abonnement : {error}",
+      "portalError": "Impossible d'ouvrir la gestion de la facturation : {error}",
       "proposalSent": "Demande de paiement envoyée.",
       "proposalRevoked": "Demande de paiement retirée.",
       "proposalError": "Échec de la demande de paiement : {error}",

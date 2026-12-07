@@ -23,7 +23,7 @@ This section is for the person **operating** an instance. If you're building a s
 | [Installation](installation.md) | Requirements, install steps, the long-lived processes, and upgrades |
 | [Configuration](configuration.md) | The `.env` reference: database, storage, real-time, search, AI, mail |
 | [Backup & restore](backup.md) | What to back up, how to dump the databases, and how to restore |
-| [Plans & pricing](plans-and-pricing.md) | Optional billing: public plans, LemonSqueezy, custom/agency plans, quota overrides |
+| [Plans & pricing](plans-and-pricing.md) | Optional billing: public plans, Stripe, custom/agency plans, quota overrides |
 
 ## The moving parts
 
@@ -43,4 +43,4 @@ Alongside those, an instance uses a **management database** (users, teams, space
 Both are first-class:
 
 - **Single team / company instance** — skip billing entirely. Spaces work without a subscription provider, and quotas are unlimited unless you configure plans.
-- **Platform / agency instance** — connect [LemonSqueezy](plans-and-pricing.md) to sell plans, and use [custom plans and quota overrides](plans-and-pricing.md#custom-plans) for negotiated deals.
+- **Platform / agency instance** — connect [Stripe](plans-and-pricing.md) to sell plans, and use [custom plans and quota overrides](plans-and-pricing.md#custom-plans) for negotiated deals.

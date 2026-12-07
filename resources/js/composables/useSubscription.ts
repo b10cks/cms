@@ -217,6 +217,20 @@ export function useSubscription(spaceIdRef: MaybeRefOrComputed<string>) {
     })
   }
 
+  const usePortalMutation = () => {
+    return useMutation({
+      mutationFn: async () => spaceAPI.value.subscriptions.portal(),
+      onSuccess: ({ url }) => {
+        window.location.href = url
+      },
+      onError: (error: Error) => {
+        toast.error(
+          t('composables.subscriptions.portalError', { error: error.message || 'Unknown error' })
+        )
+      },
+    })
+  }
+
   return {
     useSubscriptionsQuery,
     useCurrentSubscriptionQuery,
@@ -225,6 +239,7 @@ export function useSubscription(spaceIdRef: MaybeRefOrComputed<string>) {
     useCancelMutation,
     useResumeMutation,
     useDiscardPendingMutation,
+    usePortalMutation,
     useProposalQuery,
     useCreateProposalMutation,
     useRevokeProposalMutation,

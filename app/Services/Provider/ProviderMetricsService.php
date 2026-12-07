@@ -99,7 +99,7 @@ class ProviderMetricsService
     {
         $periods = DB::table('subscription_periods as p')
             ->join('subscriptions as s', 's.id', '=', 'p.subscription_id')
-            ->whereNotNull('s.lemon_squeezy_id')
+            ->whereNotNull('s.stripe_subscription_id')
             ->where('p.price', '>', 0)
             ->get(['p.space_id', 'p.plan_id', 'p.plan_name', 'p.price', 'p.billing_period', 'p.quotas', 'p.started_at', 'p.ended_at', 's.trial_ends_at'])
             ->map(function (object $period): array {

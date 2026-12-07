@@ -11,6 +11,7 @@ use App\Models\Management\SubscriptionPeriod;
 use App\Services\Ai\SpaceAiUsageService;
 use App\Services\Space\SpaceUsageService;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 
@@ -31,7 +32,33 @@ class SubscriptionPeriodService
         private readonly SpaceAiUsageService $aiUsage,
     ) {}
 
+    /** Spaces this process is reconciling right now, see {@see reconcile()}. */
+    private static array $reconciling = [];
+
     public function reconcile(Space $space): void
+    {
+        // Enrolling the free plan saves a subscription, whose hook reconciles
+        // again; on a sync queue that runs inside this call and already holds the lock.
+        if (isset(self::$reconciling[$space->id])) {
+            $this->reconcileUnlocked($space);
+
+            return;
+        }
+
+        self::$reconciling[$space->id] = true;
+
+        try {
+            // Webhooks for one purchase arrive together and each one saves the
+            // subscription, so reconciles of one space must run one at a time or
+            // both see no open period and open two.
+            Cache::lock("subscription-periods:{$space->id}", 60)
+                ->block(15, fn () => $this->reconcileUnlocked($space));
+        } finally {
+            unset(self::$reconciling[$space->id]);
+        }
+    }
+
+    private function reconcileUnlocked(Space $space): void
     {
         $subscription = $space->resolveCurrentSubscription();
         $open = $space->subscriptionPeriods()->open()->latest('started_at')->first();

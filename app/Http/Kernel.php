@@ -22,7 +22,6 @@ use App\Http\Middleware\TrustHosts;
 use App\Http\Middleware\TrustProxies;
 use App\Http\Middleware\ValidateSignature;
 use App\Http\Middleware\VerifyCsrfToken;
-use App\Http\Middleware\VerifyLemonSqueezyWebhook;
 use App\Http\Middleware\VersionHeader;
 use Illuminate\Auth\Middleware\AuthenticateWithBasicAuth;
 use Illuminate\Auth\Middleware\Authorize;
@@ -130,6 +129,5 @@ class Kernel extends HttpKernel
         '2fa' => RequireTotpVerification::class,
         'stateful' => EnsureFrontendRequestsAreStateful::class,
         'password' => RequirePasswordVerification::class,
-        'webhook.lemonsqueezy' => VerifyLemonSqueezyWebhook::class,
     ];
 }

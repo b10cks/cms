@@ -2360,6 +2360,13 @@
         "date": "Tarih",
         "amount": "Tutar",
         "status": "Durum"
+      },
+      "status": {
+        "draft": "Taslak",
+        "open": "Açık",
+        "paid": "Ödendi",
+        "uncollectible": "Tahsil edilemez",
+        "void": "İptal edildi"
       }
     },
     "settings": {
@@ -5885,6 +5892,7 @@
       "downgradeScheduled": "Düşürme planlandı — ücretli planınız fatura dönemi sonuna kadar aktif kalır.",
       "resumeSuccess": "Abonelik sürdürüldü.",
       "resumeError": "Abonelik sürdürülemedi: {error}",
+      "portalError": "Fatura yönetimi açılamadı: {error}",
       "proposalSent": "Ödeme talebi gönderildi.",
       "proposalRevoked": "Ödeme talebi geri çekildi.",
       "proposalError": "Ödeme talebi başarısız oldu: {error}",

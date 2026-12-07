@@ -49,11 +49,11 @@ class PlanAiKeyResolverTest extends TestCase
     }
 
     #[Test]
-    public function a_paid_plan_without_a_live_lemonsqueezy_subscription_is_not_eligible(): void
+    public function a_paid_plan_without_a_live_stripe_subscription_is_not_eligible(): void
     {
         $plan = new Plan(['is_free' => false, 'quotas' => ['aiCredit' => 5.0]]);
-        // Active status but no lemon_squeezy_id => checkout not completed/paid.
-        $subscription = $this->subscription(['status' => 'active', 'lemon_squeezy_id' => null], $plan);
+        // Active status but no stripe_subscription_id => checkout not completed/paid.
+        $subscription = $this->subscription(['status' => 'active', 'stripe_subscription_id' => null], $plan);
 
         $spec = (new PlanAiKeyResolver())->resolve($this->space($subscription));
 
@@ -65,7 +65,7 @@ class PlanAiKeyResolverTest extends TestCase
     {
         $plan = new Plan(['is_free' => false, 'quotas' => ['aiCredit' => 5.0]]);
         $subscription = $this->subscription(
-            ['status' => 'active', 'lemon_squeezy_id' => 'ls_123'],
+            ['status' => 'active', 'stripe_subscription_id' => 'sub_123'],
             $plan
         );
 
@@ -80,7 +80,7 @@ class PlanAiKeyResolverTest extends TestCase
     {
         $plan = new Plan(['is_free' => false, 'quotas' => null]);
         $subscription = $this->subscription(
-            ['status' => 'active', 'lemon_squeezy_id' => 'ls_ent'],
+            ['status' => 'active', 'stripe_subscription_id' => 'sub_ent'],
             $plan
         );
 
@@ -107,7 +107,7 @@ class PlanAiKeyResolverTest extends TestCase
     {
         $plan = new Plan(['is_free' => false, 'quotas' => ['aiCredit' => 5.0]]);
         $subscription = $this->subscription(
-            ['status' => 'cancelled', 'lemon_squeezy_id' => 'ls_123'],
+            ['status' => 'cancelled', 'stripe_subscription_id' => 'sub_123'],
             $plan
         );
 

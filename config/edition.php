@@ -8,7 +8,7 @@ return [
     |--------------------------------------------------------------------------
     |
     | "saas" is the hosted b10cks.com deployment; "self-hosted" disables the
-    | billing surface (LemonSqueezy webhooks, subscription UI, usage/AI-key
+    | billing surface (Stripe webhooks, subscription UI, usage/AI-key
     | reconciliation crons) and expects a single unlimited plan.
     |
     | Unset behaves as "saas" at runtime (see EditionGate), but b10cks:setup

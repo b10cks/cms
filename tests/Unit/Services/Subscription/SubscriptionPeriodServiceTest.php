@@ -261,7 +261,7 @@ class SubscriptionPeriodServiceTest extends TestCase
         $paid = $this->plan();
 
         $this->subscription($space, $paid, ['status' => 'expired']);
-        $this->subscription($space, $paid, ['status' => 'pending', 'lemon_squeezy_id' => null]);
+        $this->subscription($space, $paid, ['status' => 'pending', 'stripe_subscription_id' => null]);
 
         Cache::put("space.usage.storage.{$space->id}", 0, 120);
         $this->service()->reconcile($space);
@@ -276,7 +276,7 @@ class SubscriptionPeriodServiceTest extends TestCase
         $subscription = $this->subscription($space, $this->plan());
         $this->service()->reconcile($space);
 
-        // Cancelled at LemonSqueezy, but paid through the period end.
+        // Cancelled at Stripe, but paid through the period end.
         $subscription->update(['status' => 'cancelled', 'ends_at' => now()->addDays(12)]);
         $this->service()->reconcile($space);
 

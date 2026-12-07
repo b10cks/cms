@@ -2,10 +2,9 @@
 
 namespace App\Http\Controllers\Mgmt;
 
-use App\Enums\SubscriptionStatus;
-
 use App\Actions\Space\CreateSpace;
 use App\Actions\Subscription\ActivateDirectSubscription;
+use App\Actions\Subscription\StartSubscriptionCheckout;
 use App\Http\Controllers\Controller;
 use App\Http\Filters\Mgmt\SpaceFilter;
 use App\Http\Requests\Space\CreateSpaceRequest;
@@ -14,11 +13,10 @@ use App\Http\Resources\Management\SpaceResource;
 use App\Models\Management\Plan;
 use App\Models\Management\Space;
 use App\Models\Management\SpaceBlueprint;
-use App\Models\Management\Subscription;
 use App\Models\Management\Team;
 use App\Services\Auth\AuthorizationService;
 use App\Support\EditionGate;
-use App\Services\LemonSqueezy\LemonSqueezyService;
+use App\Services\Stripe\StripeBilling;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\ResourceCollection;
@@ -57,7 +55,8 @@ class SpaceController extends Controller
     public function store(
         CreateSpaceRequest $request,
         CreateSpace $action,
-        LemonSqueezyService $ls,
+        StripeBilling $stripe,
+        StartSubscriptionCheckout $startCheckout,
         AuthorizationService $authorizationService,
     ): SpaceResource {
         $validated = $request->validated();
@@ -77,7 +76,7 @@ class SpaceController extends Controller
 
         // Validation guarantees the plan is active and public. Resolve the
         // purchasability of a paid plan BEFORE creating the space — a paid plan
-        // whose LS variant is missing must fail loudly (mirroring checkout()),
+        // whose Stripe price is missing must fail loudly (mirroring checkout()),
         // not silently grant an unpaid Active subscription.
         $plan = $planId ? Plan::findOrFail($planId) : null;
 
@@ -92,18 +91,18 @@ class SpaceController extends Controller
                 ->first();
         }
 
-        $variantId = null;
+        $priceId = null;
 
-        if ($plan && ! $plan->is_free && $ls->isConfigured()) {
+        if ($plan && ! $plan->is_free && $stripe->isConfigured()) {
             if ($interval === 'year' && ! $plan->supportsYearly()) {
                 throw ValidationException::withMessages([
                     'billing_interval' => 'This plan does not offer yearly billing.',
                 ]);
             }
 
-            $variantId = $plan->variantIdForInterval($interval);
+            $priceId = $plan->priceIdForInterval($interval);
 
-            if (empty($variantId)) {
+            if (empty($priceId)) {
                 throw ValidationException::withMessages([
                     'plan_id' => 'This plan is not available for purchase.',
                 ]);
@@ -115,39 +114,16 @@ class SpaceController extends Controller
         $checkoutUrl = null;
 
         if ($plan) {
-            if ($variantId === null) {
+            if ($priceId === null) {
                 // Free plan, or payments not configured — activate immediately.
                 app(ActivateDirectSubscription::class)->execute($space->id, $plan);
             } else {
-                // Create pending subscription first so its ID can be embedded in
-                // checkout customData — the stable link used by webhook and CLI sync.
-                $pending = Subscription::forceCreate([
-                    'space_id' => $space->id,
-                    'plan_id' => $plan->id,
-                    'name' => $plan->getTranslatedName() ?? 'Subscription',
-                    'status' => SubscriptionStatus::Pending->value,
-                    'lemon_squeezy_id' => null,
-                    'variant_id' => $variantId,
-                    'product_id' => $plan->ls_product_id ?? '',
-                    'quantity' => 1,
-                    'billing_interval' => $interval,
-                ]);
-
+                // A failed checkout leaves the pending subscription behind, so
+                // "Complete payment" can start it again.
                 try {
-                    $user = auth()->user();
-                    $redirectUrl = config('app.url') . "/{$space->slug}/settings/subscription";
-
-                    $checkout = $ls->createCheckout(
-                        variantId: $variantId,
-                        email: $user->email,
-                        name: $user->display_name ?? $user->name ?? $user->email,
-                        customData: ['space_id' => $space->id, 'plan_id' => $plan->id, 'subscription_id' => $pending->id],
-                        redirectUrl: $redirectUrl,
-                    );
-
-                    $checkoutUrl = $checkout['checkout_url'];
+                    $checkoutUrl = $startCheckout->execute($space, $plan, $interval, auth()->user());
                 } catch (\Throwable $e) {
-                    Log::error('Failed to create LS checkout on space creation', [
+                    Log::error('Failed to create Stripe checkout on space creation', [
                         'space_id' => $space->id,
                         'plan_id' => $plan->id,
                         'error' => $e->getMessage(),
