@@ -5,7 +5,15 @@
  * so a path with either could still lead to another host.
  */
 export function safeReturnPath(returnPath: unknown): string {
-  return typeof returnPath === 'string' && /^\/(?![/\\])[^\\\u0000-\u001F\u007F]*$/.test(returnPath)
-    ? returnPath
-    : '/'
+  if (typeof returnPath !== 'string' || !returnPath.startsWith('/') || returnPath.startsWith('//')) {
+    return '/'
+  }
+
+  const unsafe = [...returnPath].some((char) => {
+    const code = char.charCodeAt(0)
+
+    return char === '\\' || code < 0x20 || code === 0x7f
+  })
+
+  return unsafe ? '/' : returnPath
 }
