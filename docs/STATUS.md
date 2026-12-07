@@ -26,28 +26,12 @@ Updated 2026-12-07. Read by agents at the start of a thread; rewrite it before h
 
 ## Stripe accounts for b10cks
 
-- Live: `…` (b10cks, in the Coder's Cantina organization). Activated (charges and payouts on), LemonSqueezy toolkit installed live on 2026-12-07, so the 1.5% rate runs. Set up the same day with Mike's yes:
+IDs stay out of the repo: read them in the Dashboard. Plans find their prices by lookup key (`plans:setup --link-stripe`).
 
-  | Plan | Month | Year |
-  | --- | --- | --- |
-  | Essential `…` | `…` | `…` |
-  | Growth `…` | `…` | `…` |
-  | Pro `…` | `…` | `…` |
-  | Scale `…` | `…` | `…` |
-
-  Same shape as the sandbox. Customer Portal `…` (default). Webhook `…` to `https://app.b10cks.com/webhooks/stripe` with the seven events, account default API version; it 404s until the branch is deployed. Toolkit steps left: "Copy products" stays unclicked; "Migrate your customers" a few days before go-live.
-- Sandbox: `…` ("b10cks CMS"), created by the LemonSqueezy migration restart on 2026-12-07. Set up the same day:
-
-  | Plan | Month | Year |
-  | --- | --- | --- |
-  | Essential `…` | `…` | `…` |
-  | Growth `…` | `…` | `…` |
-  | Pro `…` | `…` | `…` |
-  | Scale `…` | `…` | `…` |
-
-  Products carry `metadata.b10cks_plan`, prices a lookup key `b10cks_<plan>_<month|year>`, EUR, tax-exclusive, `txcd_10103001`. Amounts €25/€75/€175/€350 a month, ten times that a year (the first set at €19/€49/€99/€249 came from stale code defaults and is archived). Customer Portal `…` (default): payment method, address, name, tax id, invoices, cancel at period end with a reason, no plan switching. A Managed Payments checkout opens there. No webhook endpoint: local development uses `stripe listen --forward-to <app>/webhooks/stripe`. Left alone: the wizard's four `ls-…` products (monthly, USD) and their payment links.
-- Mike named a second sandbox `…`; nothing was set up there.
-- Obsolete: the first wizard sandbox `…` (renamed "b10cks SANDBOX" on 2026-12-07), set up the same way earlier that day; `StripeBilling` was smoke-tested against it (checkout, expire, portal, price change with prorated invoice, cancel and undo, invoices, cancel now). Delete it once the migration runs on the b10cks account.
+- Live: the "b10cks CMS" account in the Coder's Cantina organization. Activated, LemonSqueezy toolkit installed live on 2026-12-07, so the 1.5% rate runs. Set up the same day with Mike's yes: four products and eight prices (below), the default Customer Portal, and a webhook to `https://app.b10cks.com/webhooks/stripe` with the seven events on the account's default API version. Toolkit: never click "Copy products"; "Migrate your customers" has nothing to move.
+- Sandbox: the "b10cks CMS" sandbox LemonSqueezy created on the migration restart, set up the same way minus the webhook (local development uses `stripe listen --forward-to <app>/webhooks/stripe`). Its key sits in the local `.env`. The wizard's four `ls-…` products and their payment links are left alone.
+- Catalog on both: products carry `metadata.b10cks_plan`, prices the lookup key `b10cks_<plan>_<month|year>`, EUR, tax-exclusive (VAT on top), `txcd_10103001`. €25/€75/€175/€350 a month, ten times that a year. A first set at €19/€49/€99/€249 came from stale code defaults and is archived. Portal: payment method, address, name, tax id, invoices, cancel at period end with a reason, no plan switching.
+- Two older sandboxes (the first wizard sandbox, renamed "b10cks SANDBOX", and an empty one Mike created) are obsolete; Mike deletes them in the Dashboard.
 
 ## Uncommitted work
 
@@ -72,9 +56,9 @@ None. The Vite server PID 36018 listed here before was gone on 2026-11-19 and th
 - Stripe billing (`feat/stripe-billing`):
   - Public details on the live account (name b10cks, statement descriptor `B10CKS`) and Managed Payments confirmed on, if not already.
   - `STRIPE_SECRET` is a dedicated app key (SSM version 2, 2026-12-07). The setup key (write on Products, Prices, Customer portal, Webhook endpoints) is no longer used anywhere: Mike can delete it.
-  - Start "Migrate your customers" in the toolkit a few days before go-live; never click "Copy products".
-  - Secrets are in place since 2026-12-07: SSM `/b10cks/production/stripe-secret` and `/b10cks/production/stripe-webhook-secret`, referenced as `STRIPE_SECRET`/`STRIPE_WEBHOOK_SECRET` by task definition `b10cks-cms:382`. The service still runs 381; the next CI deploy derives from 382.
-  - After the deploy: `migrate --force` by `run-task`, `plans:setup --link-stripe` (resolves the live price ids by lookup key, checked read-only on 2026-12-07), then retire the LemonSqueezy env vars, SSM params and webhook.
+  - Mike ran `2026_12_07_100000_move_billing_to_stripe` on production on 2026-12-07 while `main` was deployed, so space creation, plan changes and invoices on `main` fail until the branch ships.
+  - Secrets are in place since 2026-12-07: SSM `/b10cks/production/stripe-secret` and `/b10cks/production/stripe-webhook-secret`, referenced as `STRIPE_SECRET`/`STRIPE_WEBHOOK_SECRET` by task definition `b10cks-cms:382`; the next CI deploy derives from it.
+  - After the deploy: `plans:setup --link-stripe` by `run-task` (resolves the live prices by lookup key), one real purchase and refund, then retire the LemonSqueezy env vars, SSM params and webhook.
 - Whether a password reset revokes passkeys. Today they survive, like API tokens, and the owner gets a mail for each passkey added. Recommendation: keep.
 - Security round 4, found and not fixed, each needs a decision or UI work:
   - Automation email recipients are still any address. Recommendation: only verified members of the space, since anyone can sign up, create a space and mail from the platform address (now capped, not closed). Breaks automations that mail external addresses.
