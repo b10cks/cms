@@ -2947,11 +2947,13 @@
         "regenerateConfirm": "Yeniden oluştur"
       },
       "disableTitle": "İki Faktörlü Kimlik Doğrulamayı Kapat",
-      "disableDescription": "2FA'yı kapatmak için şifrenizi onaylayın.",
+      "disableDescription": "2FA'yı kapatmak için şifrenizi ve geçerli bir kodu onaylayın.",
       "disableWarning": "2FA olmadan hesabınız daha az korunur. Bunu yalnızca geçerli bir nedeniniz varsa kapatın.",
       "disableConfirm": "Evet, 2FA'yı kapat",
       "passwordLabel": "Mevcut Şifre",
       "passwordPlaceholder": "Şifrenizi girin",
+      "codeLabel": "Doğrulayıcı veya yedek kod",
+      "codePlaceholder": "6 haneli kod veya yedek kod",
       "disableSuccess": "2FA başarıyla kapatıldı",
       "disableError": "2FA kapatılamadı. {error}"
     },

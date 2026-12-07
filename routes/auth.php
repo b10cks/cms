@@ -63,7 +63,7 @@ Route::post('one-time-token/create', CreateOneTimeTokenController::class)
     ->name('one-time-token.create');
 
 Route::post('one-time-token/login', LoginOneTimeTokenController::class)
-    ->middleware('throttle:one-time')
+    ->middleware(['throttle:one-time', 'stateful'])
     ->name('one-time-token.login');
 
 // The challenge of each ceremony lives in the session, so every passkey
@@ -91,7 +91,7 @@ Route::group(['prefix' => 'passkeys'], function () {
 });
 
 Route::post('email/verify/send', [EmailVerificationController::class, 'send'])
-    ->middleware(['auth:sanctum', 'throttle:login'])
+    ->middleware(['auth:sanctum', 'stateful', 'throttle:login'])
     ->name('verification.send');
 
 Route::group(['prefix' => '2fa'], function () {
@@ -104,7 +104,9 @@ Route::group(['prefix' => '2fa'], function () {
     // session belongs to the account owner, not merely that a session exists:
     // these endpoints hand out — or take away — the factor itself. An operator
     // inside an impersonation session is not the owner, so they are locked out
-    // of all of them.
+    // of all of them. Disabling and new backup codes need the password and
+    // the current second factor: a stolen session or password alone must not
+    // be enough to strip or replace the factor.
     Route::post('setup', [TwoFactorSetupController::class, 'start'])
         ->middleware(['auth:sanctum', 'stateful', 'throttle:crucial', 'not-impersonating'])
         ->name('2fa.setup');
@@ -118,10 +120,10 @@ Route::group(['prefix' => '2fa'], function () {
         ->name('2fa.verify');
 
     Route::post('disable', TwoFactorDisableController::class)
-        ->middleware(['auth:sanctum', 'stateful', 'throttle:crucial', 'not-impersonating', 'password'])
+        ->middleware(['auth:sanctum', 'stateful', 'throttle:crucial', 'not-impersonating', 'password', '2fa'])
         ->name('2fa.disable');
 
     Route::post('backup-codes/regenerate', [TwoFactorBackupCodesController::class, 'regenerate'])
-        ->middleware(['auth:sanctum', 'stateful', 'throttle:crucial', 'not-impersonating', 'password'])
+        ->middleware(['auth:sanctum', 'stateful', 'throttle:crucial', 'not-impersonating', 'password', '2fa'])
         ->name('2fa.backup-codes.regenerate');
 });

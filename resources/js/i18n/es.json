@@ -2947,11 +2947,13 @@
         "regenerateConfirm": "Regenerar"
       },
       "disableTitle": "Deshabilitar Doble Autenticación",
-      "disableDescription": "Confirme su contraseña para deshabilitar 2FA.",
+      "disableDescription": "Confirme su contraseña y un código actual para deshabilitar 2FA.",
       "disableWarning": "Sin 2FA, su cuenta está menos protegida. Solo desactive esto si tiene una buena razón.",
       "disableConfirm": "Sí, desactivar 2FA",
       "passwordLabel": "Contraseña Actual",
       "passwordPlaceholder": "Introduzca su contraseña",
+      "codeLabel": "Código de autenticación o de respaldo",
+      "codePlaceholder": "Código de 6 dígitos o código de respaldo",
       "disableSuccess": "2FA deshabilitada exitosamente",
       "disableError": "No se pudo deshabilitar 2FA. {error}"
     },

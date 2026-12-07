@@ -4,6 +4,8 @@ namespace App\Services\Auth;
 
 use App\Models\User;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\RateLimiter;
 
 class TwoFactorAuthService
@@ -22,24 +24,47 @@ class TwoFactorAuthService
         return $this->base32Encode($bytes);
     }
 
+    /**
+     * Accepts the current TOTP code once, or an unused backup code. A code
+     * that already passed for its time step is refused, so a code read over
+     * someone's shoulder or from a log cannot be replayed within its window.
+     */
     public function verifyTotp(User $user, string $code): bool
     {
-        if ($this->verify($user->two_factor_secret, $code)) {
-            return true;
+        $step = $this->matchingTimeStep($user->two_factor_secret, $code);
+        if ($step !== null) {
+            return Cache::add($this->usedStepKey($user, $step), true, self::TOTP_PERIOD * 3);
         }
 
-        $backupCodes = $user->two_factor_backup_codes;
+        return $this->consumeBackupCode($user, $code);
+    }
 
-        if ($this->verifyBackupCode($backupCodes, $code)) {
-            $updatedCodes = $this->removeUsedBackupCode($backupCodes, $code);
-            $user->forceFill([
-                'two_factor_backup_codes' => $updatedCodes,
+    /**
+     * Removes a backup code under a row lock, so two requests racing with the
+     * same code cannot both succeed.
+     */
+    private function consumeBackupCode(User $user, string $code): bool
+    {
+        return DB::transaction(function () use ($user, $code): bool {
+            $locked = User::query()->lockForUpdate()->find($user->getKey());
+            $backupCodes = $locked?->two_factor_backup_codes ?? [];
+
+            if (! $this->verifyBackupCode($backupCodes, $code)) {
+                return false;
+            }
+
+            $locked->forceFill([
+                'two_factor_backup_codes' => $this->removeUsedBackupCode($backupCodes, $code),
             ])->save();
+            $user->setRawAttributes($locked->getAttributes(), true);
 
             return true;
-        }
+        });
+    }
 
-        return false;
+    private function usedStepKey(User $user, int $step): string
+    {
+        return "2fa:totp-used:{$user->getKey()}:{$step}";
     }
 
     /**
@@ -83,18 +108,25 @@ class TwoFactorAuthService
 
     public function verify(string $secret, string $code): bool
     {
-        $currentTimestamp = time();
+        return $this->matchingTimeStep($secret, $code) !== null;
+    }
 
-        for ($i = -1; $i <= 1; $i++) {
-            $timestamp = $currentTimestamp + ($i * self::TOTP_PERIOD);
-            $expectedCode = $this->generateTotp($secret, $timestamp);
+    /** The time step (current one, or one either side for clock drift) the code belongs to. */
+    private function matchingTimeStep(?string $secret, string $code): ?int
+    {
+        if ($secret === null || $secret === '') {
+            return null;
+        }
 
-            if (hash_equals($expectedCode, $code)) {
-                return true;
+        $currentStep = intdiv(time(), self::TOTP_PERIOD);
+
+        for ($step = $currentStep - 1; $step <= $currentStep + 1; $step++) {
+            if (hash_equals($this->generateTotp($secret, $step * self::TOTP_PERIOD), $code)) {
+                return $step;
             }
         }
 
-        return false;
+        return null;
     }
 
     public function generateBackupCodes(): array
@@ -109,7 +141,12 @@ class TwoFactorAuthService
 
     public function verifyBackupCode(array $backupCodes, string $code): bool
     {
-        return \in_array($code, $backupCodes, true);
+        $found = false;
+        foreach ($backupCodes as $backupCode) {
+            $found = (\is_string($backupCode) && hash_equals($backupCode, $code)) || $found;
+        }
+
+        return $found;
     }
 
     public function removeUsedBackupCode(array $backupCodes, string $usedCode): array

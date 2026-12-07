@@ -39,10 +39,12 @@ const confirmPassword = ref('')
 const passwordError = ref<string | null>(null)
 const setupDialogOpen = ref(false)
 const disablePassword = ref('')
+const disableCode = ref('')
 const showDisableDialog = ref(false)
 const showBackupCodes = ref(false)
 const showRegenerateDialog = ref(false)
 const regeneratePassword = ref('')
+const regenerateCode = ref('')
 
 const handleChangePassword = async () => {
   passwordError.value = null
@@ -70,7 +72,7 @@ const handleChangePassword = async () => {
 
 /** Without a password the session was just confirmed with a passkey. */
 const handleDisable2FA = async (withPasskey = false) => {
-  if (!withPasskey && !disablePassword.value) return
+  if (!withPasskey && (!disablePassword.value || !disableCode.value)) return
 
   const confirmed = await alert.confirm(
     'Are you sure you want to disable two-factor authentication? This will make your account less secure.',
@@ -83,32 +85,32 @@ const handleDisable2FA = async (withPasskey = false) => {
   )
 
   if (confirmed) {
-    disable2FA(
-      { password: withPasskey ? undefined : disablePassword.value },
-      {
-        onSuccess: () => {
-          showDisableDialog.value = false
-          disablePassword.value = ''
-        },
-      }
-    )
+    disable2FA(withPasskey ? {} : { password: disablePassword.value, code: disableCode.value }, {
+      onSuccess: () => {
+        showDisableDialog.value = false
+        disablePassword.value = ''
+        disableCode.value = ''
+      },
+    })
   }
 }
 
 const handleRegenerateBackupCodes = () => {
   regeneratePassword.value = ''
+  regenerateCode.value = ''
   showRegenerateDialog.value = true
 }
 
 const handleConfirmRegenerate = (withPasskey = false) => {
-  if (!withPasskey && !regeneratePassword.value) return
+  if (!withPasskey && (!regeneratePassword.value || !regenerateCode.value)) return
 
   regenerateBackupCodes(
-    { password: withPasskey ? undefined : regeneratePassword.value },
+    withPasskey ? {} : { password: regeneratePassword.value, code: regenerateCode.value },
     {
       onSuccess: () => {
         showRegenerateDialog.value = false
         regeneratePassword.value = ''
+        regenerateCode.value = ''
         showBackupCodes.value = true
       },
     }
@@ -249,6 +251,15 @@ const handleConfirmRegenerate = (withPasskey = false) => {
           :placeholder="$t('labels.twoFactor.passwordPlaceholder')"
         />
 
+        <InputField
+          name="disable-code"
+          v-model="disableCode"
+          autocomplete="one-time-code"
+          inputmode="numeric"
+          :label="$t('labels.twoFactor.codeLabel')"
+          :placeholder="$t('labels.twoFactor.codePlaceholder')"
+        />
+
         <DialogFooter>
           <PasskeyConfirmButton
             class="sm:mr-auto"
@@ -263,7 +274,7 @@ const handleConfirmRegenerate = (withPasskey = false) => {
           <Button
             variant="destructive"
             :loading="isDisabling"
-            :disabled="!disablePassword"
+            :disabled="!disablePassword || !disableCode"
             @click="handleDisable2FA()"
           >
             {{ $t('labels.twoFactor.disableConfirm') }}
@@ -296,6 +307,15 @@ const handleConfirmRegenerate = (withPasskey = false) => {
           :placeholder="$t('labels.twoFactor.passwordPlaceholder')"
         />
 
+        <InputField
+          name="regenerate-code"
+          v-model="regenerateCode"
+          autocomplete="one-time-code"
+          inputmode="numeric"
+          :label="$t('labels.twoFactor.codeLabel')"
+          :placeholder="$t('labels.twoFactor.codePlaceholder')"
+        />
+
         <DialogFooter>
           <PasskeyConfirmButton
             class="sm:mr-auto"
@@ -310,7 +330,7 @@ const handleConfirmRegenerate = (withPasskey = false) => {
           <Button
             variant="primary"
             :loading="isRegenerating"
-            :disabled="!regeneratePassword"
+            :disabled="!regeneratePassword || !regenerateCode"
             @click="handleConfirmRegenerate()"
           >
             {{ $t('labels.twoFactor.backupCodes.regenerateConfirm') }}
