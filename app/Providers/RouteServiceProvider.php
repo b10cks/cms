@@ -6,6 +6,7 @@ use App\Http\Controllers\Web\SetupController;
 use App\Http\Middleware\AuthenticateDataApi;
 use App\Support\EditionGate;
 use Illuminate\Cache\RateLimiting\Limit;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Foundation\Support\Providers\RouteServiceProvider as ServiceProvider;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Middleware\ThrottleRequests;
@@ -124,6 +125,21 @@ class RouteServiceProvider extends ServiceProvider
         RateLimiter::for('invites', function (Request $request) {
             return Limit::perMinute(30)->by($request->user()?->id ?: $request->ip());
         });
+
+        // Work that costs provider money (AI) or a heavy job (exports, imports,
+        // backups, zip builds) gets a bucket per user and one per space, far
+        // below the general mgmt limit. Throttling runs before route binding,
+        // so `space` is still the raw id here.
+        $costly = static function (Request $request, string $name, int $perUser, int $perSpace): array {
+            $space = $request->route('space') ?? $request->query('spaceId');
+            $spaceId = $space instanceof Model ? (string) $space->getKey() : (is_string($space) ? $space : '');
+            $limits = [Limit::perMinute($perUser)->by("{$name}|user|".($request->user()?->id ?: $request->ip()))];
+
+            return $spaceId === '' ? $limits : [...$limits, Limit::perMinute($perSpace)->by("{$name}|space|{$spaceId}")];
+        };
+
+        RateLimiter::for('ai', fn (Request $request) => $costly($request, 'ai', 30, 120));
+        RateLimiter::for('bulk', fn (Request $request) => $costly($request, 'bulk', 10, 30));
 
         $this->routes(function () {
             Route::prefix('auth/v1')

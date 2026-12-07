@@ -14,6 +14,7 @@ use App\Support\SpaceContext;
 use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Cache;
+use Symfony\Component\HttpKernel\Exception\TooManyRequestsHttpException;
 
 /**
  * Creates asset download packages and resolves the asset set behind a
@@ -47,6 +48,29 @@ class AssetPackageService
         BuildAssetPackageJob::dispatch($package, $space);
 
         return $package;
+    }
+
+    /**
+     * Refuse a requested build while the space already has its share of
+     * builds in flight. Each build copies and zips up to `max_package_size_mb`
+     * on a heavy worker, so a burst of requests would fill the disk and the
+     * queue. Rows older than an hour are ignored: queue wait plus the 15 minute
+     * build timeout is long past, so their job is gone.
+     * Share rebuilds count toward the cap but are not refused by it, so a
+     * public download link keeps working.
+     */
+    public function ensureBuildCapacity(): void
+    {
+        $limit = (int) config('asset_distribution.max_concurrent_builds', 3);
+
+        $inFlight = AssetPackage::query()
+            ->whereIn('state', [AssetPackage::STATE_PENDING, AssetPackage::STATE_BUILDING])
+            ->where('created_at', '>=', now()->subHour())
+            ->count();
+
+        if ($limit > 0 && $inFlight >= $limit) {
+            throw new TooManyRequestsHttpException(60, 'Other packages are still being built. Try again when one has finished.');
+        }
     }
 
     /**

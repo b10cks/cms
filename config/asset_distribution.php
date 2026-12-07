@@ -30,6 +30,10 @@ return [
     // needs roughly twice this amount.
     'max_package_size_mb' => (int) env('ASSET_PACKAGE_MAX_SIZE_MB', 10240),
 
+    // Builds a space may have queued or running at once from the management
+    // API (0 = unlimited). Share rebuilds count toward it but are not refused.
+    'max_concurrent_builds' => (int) env('ASSET_PACKAGE_MAX_CONCURRENT_BUILDS', 3),
+
     // How long public share access events are kept before being pruned.
     'share_event_retention_days' => (int) env('ASSET_SHARE_EVENT_RETENTION_DAYS', 365),
 ];

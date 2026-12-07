@@ -41,6 +41,8 @@ class AssetPackageController extends Controller
             'asset_ids.*' => ['string', 'max:26'],
         ]);
 
+        $service->ensureBuildCapacity();
+
         $package = $service->createPackage($space, $validated, auth()->user());
 
         return (new AssetPackageResource($package))

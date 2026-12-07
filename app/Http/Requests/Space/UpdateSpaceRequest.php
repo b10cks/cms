@@ -11,11 +11,8 @@ use Illuminate\Validation\Rule;
 
 class UpdateSpaceRequest extends FormRequest
 {
-    /**
-     * Settings written only through their own, more strictly gated endpoint.
-     */
     /** Settings paths owned by `PATCH ai-settings`, which requires `ai.manage`. */
-    private const SEPARATELY_GATED_SETTINGS = ['ai.enabled', 'ai.model', 'ai.favourites'];
+    private const SEPARATELY_GATED_SETTINGS = ['ai.enabled', 'ai.model', 'ai.favourites', 'ai.asset_classification'];
 
     protected ?array $normalizedSettings = null;
 

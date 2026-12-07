@@ -166,6 +166,22 @@ class AssetShareTest extends TestCase
     }
 
     #[Test]
+    public function a_space_queues_only_a_few_package_builds_at_once(): void
+    {
+        Queue::fake();
+        config()->set('asset_distribution.max_concurrent_builds', 2);
+        $payload = ['source_type' => 'selection', 'asset_ids' => [$this->createAssetWithFile()->id]];
+
+        $this->postJson(route('mgmt.asset-packages.store', $this->space), $payload)->assertAccepted();
+        $this->postJson(route('mgmt.asset-packages.store', $this->space), $payload)->assertAccepted();
+        $this->postJson(route('mgmt.asset-packages.store', $this->space), $payload)->assertTooManyRequests();
+
+        AssetPackage::query()->first()->markAsFailed('Gone.');
+
+        $this->postJson(route('mgmt.asset-packages.store', $this->space), $payload)->assertAccepted();
+    }
+
+    #[Test]
     public function build_job_creates_a_zip_package_on_the_transfers_disk(): void
     {
         LaravelStorage::fake('transfers');

@@ -250,6 +250,7 @@ export interface SpaceAiSettings {
   enabled: boolean
   model: string | null
   favourites: string[]
+  asset_classification?: SpaceAssetClassificationSettings
 }
 
 export interface SpaceAiUsage {
