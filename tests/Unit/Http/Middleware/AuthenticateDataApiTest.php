@@ -106,6 +106,23 @@ class AuthenticateDataApiTest extends TestCase
     }
 
     #[Test]
+    public function malformed_tokens_are_rejected_and_counted_like_unknown_ones(): void
+    {
+        foreach ([['valid-token'], str_repeat('a', 151), "valid-tok\u{00e9}n", 'VALID-TOKEN'] as $token) {
+            $this->mockRoute(['token' => $token]);
+
+            try {
+                $this->middleware->handle($this->request, fn () => 'next');
+                $this->fail('A malformed token was accepted: '.json_encode($token));
+            } catch (UnauthorizedHttpException $e) {
+                $this->assertSame('Invalid or expired api token', $e->getMessage());
+            }
+        }
+
+        $this->assertSame(4, \Illuminate\Support\Facades\RateLimiter::attempts('api|unknown-token|'.$this->request->ip()));
+    }
+
+    #[Test]
     public function it_fails_with_expired_token(): void
     {
         Token::factory()->create([

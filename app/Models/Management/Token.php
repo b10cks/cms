@@ -116,7 +116,7 @@ class Token extends GlobalModel
      */
     public static function findValidToken(string $plainTextToken): ?Token
     {
-        return Token::with(['space.defaultConnection'])
+        $token = Token::with(['space.defaultConnection'])
             ->where('token', $plainTextToken)
             ->whereHas('space', function ($query) {
                 $query->where('state', 'live');
@@ -126,5 +126,9 @@ class Token extends GlobalModel
                     ->orWhere('expires_at', '>', now());
             })
             ->first();
+
+        // The column collation decides what `=` matches; a case-insensitive
+        // one would accept `BLX_…` for `blx_…`. The exact bytes decide here.
+        return $token !== null && hash_equals($token->token, $plainTextToken) ? $token : null;
     }
 }
