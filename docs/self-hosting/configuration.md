@@ -155,7 +155,10 @@ REVERB_APP_KEY=…
 REVERB_APP_SECRET=…
 REVERB_HOST=cms.example.com
 REVERB_SCHEME=https
+REVERB_ALLOWED_ORIGINS=cms.example.com
 ```
+
+`REVERB_ALLOWED_ORIGINS` lists the hostnames whose pages may open a socket, comma separated, with `*` wildcards. It defaults to `*`; set it to the console's hostname so other sites cannot connect.
 
 Any Pusher-protocol-compatible service works as an alternative to self-hosted Reverb.
 
