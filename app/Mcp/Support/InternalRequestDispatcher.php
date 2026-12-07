@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Mcp\Support;
 
+use App\Support\SpaceContext;
 use Illuminate\Contracts\Http\Kernel as HttpKernel;
 use Illuminate\Foundation\Application;
 use Illuminate\Http\Request;
@@ -29,7 +30,11 @@ class InternalRequestDispatcher
      */
     public function dispatch(string $method, string $uri, array $query = [], ?array $payload = null, ?string $bearerToken = null, array $files = []): array
     {
-        $server = ['HTTP_ACCEPT' => 'application/json'];
+        $originalRequest = $this->app->bound('request') ? $this->app['request'] : null;
+
+        // The caller's address, so rate limits, audit entries and login
+        // records see the real client instead of Request::create()'s 127.0.0.1.
+        $server = ['HTTP_ACCEPT' => 'application/json', 'REMOTE_ADDR' => $originalRequest?->ip() ?? '127.0.0.1'];
 
         if ($bearerToken !== null && $bearerToken !== '') {
             $server['HTTP_AUTHORIZATION'] = 'Bearer '.$bearerToken;
@@ -54,8 +59,6 @@ class InternalRequestDispatcher
         // so one tool call doesn't consume two mgmt rate-limit hits.
         $request->attributes->set('mcp-internal', true);
 
-        $originalRequest = $this->app->bound('request') ? $this->app['request'] : null;
-
         // The sub-request runs as the outer caller (the auth guard keeps its
         // resolved user), so it also needs the caller's session: that is where
         // a browser impersonation is recorded, and without it
@@ -63,6 +66,10 @@ class InternalRequestDispatcher
         if ($originalRequest?->hasSession()) {
             $request->setLaravelSession($originalRequest->session());
         }
+
+        // The sub-request binds the space it is routed to; the tool call goes on
+        // in whatever space context it had.
+        $restoreSpace = SpaceContext::preserve();
 
         try {
             // Deliberately no $kernel->terminate(): it would fire application
@@ -74,6 +81,8 @@ class InternalRequestDispatcher
             // through createFromBase() and drops the session set above.
             $response = $this->app->make(HttpKernel::class)->handle($request);
         } finally {
+            $restoreSpace();
+
             if ($originalRequest !== null) {
                 $this->app->instance('request', $originalRequest);
                 Facade::clearResolvedInstance('request');

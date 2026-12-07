@@ -50,10 +50,21 @@ class SpaceContext
      */
     public static function enter(Space $space): Closure
     {
-        $hadSpace = app()->bound('currentSpace');
-        $priorSpace = $hadSpace ? app('currentSpace') : null;
+        $restore = self::preserve();
 
         app()->offsetSet('currentSpace', $space);
+
+        return $restore;
+    }
+
+    /**
+     * A callable that puts back whatever is bound now, for work that may bind
+     * a space of its own (a sub-request routed to another space).
+     */
+    public static function preserve(): Closure
+    {
+        $hadSpace = app()->bound('currentSpace');
+        $priorSpace = $hadSpace ? app('currentSpace') : null;
 
         return static function () use ($hadSpace, $priorSpace): void {
             if ($hadSpace) {
