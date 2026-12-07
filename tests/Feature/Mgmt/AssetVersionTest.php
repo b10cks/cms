@@ -169,6 +169,26 @@ class AssetVersionTest extends TestCase
     }
 
     #[Test]
+    public function a_restored_file_gets_a_url_safe_storage_key(): void
+    {
+        $asset = $this->createAssetWithContent('original content');
+
+        $this->postJson(
+            "/mgmt/v1/spaces/{$this->space->id}/assets/{$asset->id}/replace-file",
+            ['file' => UploadedFile::fake()->createWithContent('new.txt', 'replaced content')]
+        )->assertOk();
+        $asset->forceFill(['filename' => 'Spring sale #1?'])->save();
+        $version = AssetVersion::query()->where('asset_id', $asset->id)->where('version_number', 1)->firstOrFail();
+
+        $this->postJson("/mgmt/v1/spaces/{$this->space->id}/assets/{$asset->id}/versions/{$version->id}/restore")->assertOk();
+
+        $this->assertMatchesRegularExpression(
+            "~^{$this->space->id}/{$asset->id}/[A-Za-z0-9_.-]+\\.txt$~",
+            $asset->refresh()->path,
+        );
+    }
+
+    #[Test]
     public function restoring_a_version_that_does_not_belong_to_the_asset_is_rejected(): void
     {
         $assetA = $this->createAssetWithContent('a content', 'space/asset/a.txt');
