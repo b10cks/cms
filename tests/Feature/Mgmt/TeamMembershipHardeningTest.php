@@ -8,6 +8,7 @@ use App\Models\Management\Team;
 use App\Models\System\AuditLog;
 use App\Models\User;
 use App\Services\Auth\MembershipGuard;
+use App\Services\Auth\RoleService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Notification;
 use PHPUnit\Framework\Attributes\Test;
@@ -103,6 +104,43 @@ class TeamMembershipHardeningTest extends TestCase
             ])
             ->assertUnprocessable()
             ->assertJsonValidationErrors('role');
+    }
+
+    #[Test]
+    public function a_custom_role_cannot_grant_abilities_beyond_the_assigner(): void
+    {
+        $admin = User::factory()->create();
+        $owner = User::factory()->create();
+        $team = Team::factory()->create();
+        $space = Space::factory()->create(['team_id' => $team->id]);
+        $this->assignSpaceRole($space, $admin, 'admin');
+        $this->assignTeamRole($team, $owner, 'owner');
+
+        $roles = app(RoleService::class);
+        $roles->createCustomSpaceRole($team, [
+            'key' => 'closer', 'name' => 'Closer', 'level' => 120, 'abilities' => ['space.view', 'space.delete'],
+        ]);
+        $roles->createCustomSpaceRole($team, [
+            'key' => 'reviewer', 'name' => 'Reviewer', 'level' => 120, 'abilities' => ['space.view', 'content.view'],
+        ]);
+
+        // A low level does not make the role harmless: the admin has no space.delete.
+        $this->actingAs($admin)
+            ->patchJson(route('mgmt.spaces.members.update', [$space, $admin]), ['role' => 'closer'])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('role');
+        $this->assertSpaceRole($space, $admin, 'admin');
+
+        $this->patchJson(route('mgmt.spaces.members.update', [$space, $admin]), ['role' => 'reviewer'])
+            ->assertNoContent();
+
+        // The team owner holds space.delete, and assigns Editor without
+        // holding content abilities in the space.
+        $this->actingAs($owner)
+            ->patchJson(route('mgmt.spaces.members.update', [$space, $admin]), ['role' => 'closer'])
+            ->assertNoContent();
+        $this->patchJson(route('mgmt.spaces.members.update', [$space, $admin]), ['role' => 'editor'])
+            ->assertNoContent();
     }
 
     // ── Last-owner protection ─────────────────────────────────────────────

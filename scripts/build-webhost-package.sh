@@ -57,9 +57,9 @@ mkdir -p \
 # Vite server that isn't there.
 rm -f "$PACKAGE_DIR/public/hot"
 
-# Match the repo's public/storage symlink (what the app serves in production).
+# No public/storage link: it would serve the private default disk as static
+# files. Avatars and icons are delivered by the /ilum route.
 rm -rf "$PACKAGE_DIR/public/storage"
-ln -s ../storage/app/private "$PACKAGE_DIR/public/storage"
 
 # Arm the HTTP installer: GET /setup works out of the box and the marker
 # deletes itself after a successful run.

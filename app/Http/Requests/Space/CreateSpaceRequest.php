@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\Space;
 
+use App\Models\Management\Space;
 use App\Services\Space\SpaceI18nSettingsService;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
@@ -12,11 +13,11 @@ class CreateSpaceRequest extends FormRequest
     protected ?array $normalizedSettings = null;
 
     /**
-     * Determine if the user is authorized to make this request.
+     * The controller also checks `team.spaces.create` on the chosen team.
      */
     public function authorize(): bool
     {
-        return true; // Authorization will be handled by policies/middleware
+        return (bool) $this->user()?->can('create', Space::class);
     }
 
     /**
@@ -30,7 +31,14 @@ class CreateSpaceRequest extends FormRequest
             'name' => 'required|string|max:100',
             'slug' => 'required|string|max:50|regex:/^[a-z0-9\-]+$/|unique:spaces,slug,NULL,id,team_id,'.$this->input('team_id'),
             // No `icon`: it is an upload path only SpaceIconController writes.
-            'team_id' => 'nullable|string|max:26',
+            // A space without a team is outside every team's rights and
+            // limits, so only an elevated root may create one.
+            'team_id' => [
+                Rule::requiredIf(fn (): bool => ! $this->user()->isElevatedRoot()),
+                'nullable',
+                'string',
+                'max:26',
+            ],
             'color' => 'nullable|string|max:7|regex:/^#[a-fA-F0-9]{6}$/',
             'badge' => 'nullable|string|max:50',
             'description' => 'nullable|string',

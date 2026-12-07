@@ -59,13 +59,18 @@ class AuthenticateDataApi
 
         $usageService = app(abstract: TokenUsageService::class);
         try {
-            $token = $this->validateToken($plainTextToken, $usageService);
+            $token = $this->validateToken($plainTextToken);
+            $this->authorizeRequest($request, $token);
+
+            // Last, so a request the token may not make does not use up its limit.
+            if (! $usageService->consumeExecution($token)) {
+                throw new UnauthorizedHttpException('Bearer', 'Token usage limit exceeded');
+            }
         } catch (UnauthorizedHttpException $e) {
             RateLimiter::hit($failures);
 
             throw $e;
         }
-        $this->authorizeRequest($request, $token);
         $request->attributes->set(self::TOKEN_ID_ATTRIBUTE, $token->id);
         app()->offsetSet('currentSpace', $token->space);
 
@@ -109,7 +114,7 @@ class AuthenticateDataApi
         }
     }
 
-    protected function validateToken(string $plainTextToken, TokenUsageService $usageService): Token
+    protected function validateToken(string $plainTextToken): Token
     {
         $token = Token::findValidToken($plainTextToken);
         if (! $token) {
@@ -118,10 +123,6 @@ class AuthenticateDataApi
 
         if ($token->space->state !== 'live') {
             throw new NotFoundHttpException;
-        }
-
-        if (! $usageService->canExecute($token)) {
-            throw new UnauthorizedHttpException('Bearer', 'Token usage limit exceeded');
         }
 
         return $token;

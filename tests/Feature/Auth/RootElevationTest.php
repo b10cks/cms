@@ -23,7 +23,7 @@ class RootElevationTest extends TestCase
     {
         parent::setUp();
 
-        $this->root = User::factory()->create(['is_root' => true]);
+        $this->root = User::factory()->create(['is_root' => true])->refresh();
         $this->team = Team::factory()->create();
         $this->space = Space::factory()->create(['team_id' => $this->team->id]);
     }
@@ -70,7 +70,7 @@ class RootElevationTest extends TestCase
     #[Test]
     public function elevation_unlocks_writes_until_it_expires(): void
     {
-        $this->actingAs($this->root);
+        $this->actingAs($this->root)->withHeader('x-password-confirmation', 'password');
 
         $this->postJson(route('mgmt.root.elevation.store'), ['reason' => 'Ticket #4821'])
             ->assertCreated()
@@ -92,9 +92,33 @@ class RootElevationTest extends TestCase
     }
 
     #[Test]
-    public function ending_an_elevation_takes_effect_on_the_next_request(): void
+    public function elevation_needs_the_password_or_a_second_factor(): void
     {
         $this->actingAs($this->root);
+        $payload = ['reason' => 'Ticket #4821'];
+
+        $this->postJson(route('mgmt.root.elevation.store'), $payload)
+            ->assertStatus(423)
+            ->assertJsonPath('requires_password', true);
+
+        $this->withHeader('x-password-confirmation', 'wrong')
+            ->postJson(route('mgmt.root.elevation.store'), $payload)
+            ->assertForbidden();
+
+        $this->assertDatabaseMissing('root_elevations', ['user_id' => $this->root->id]);
+
+        $this->root->forceFill(['two_factor_enabled_at' => now()])->save();
+
+        $this->withHeader('x-password-confirmation', 'password')
+            ->postJson(route('mgmt.root.elevation.store'), $payload)
+            ->assertStatus(423)
+            ->assertJsonPath('requires_2fa', true);
+    }
+
+    #[Test]
+    public function ending_an_elevation_takes_effect_on_the_next_request(): void
+    {
+        $this->actingAs($this->root)->withHeader('x-password-confirmation', 'password');
         $this->postJson(route('mgmt.root.elevation.store'), ['reason' => 'Restore owner', 'duration' => 15])->assertCreated();
 
         $this->deleteJson(route('mgmt.root.elevation.destroy'))->assertOk()->assertJsonPath('data.is_elevated', false);
@@ -110,7 +134,7 @@ class RootElevationTest extends TestCase
             ->postJson(route('mgmt.root.elevation.store'), ['reason' => 'Let me in'])
             ->assertForbidden();
 
-        $this->actingAs($this->root);
+        $this->actingAs($this->root)->withHeader('x-password-confirmation', 'password');
         $this->postJson(route('mgmt.root.elevation.store'), [])->assertUnprocessable()->assertJsonValidationErrors('reason');
         $this->postJson(route('mgmt.root.elevation.store'), ['reason' => 'Long one', 'duration' => 240])
             ->assertUnprocessable()

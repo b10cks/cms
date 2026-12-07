@@ -223,7 +223,11 @@ Route::get('authorization', AuthorizationController::class)->name('authorization
 // Root elevation: reads stay unconditional for root, writes need a running elevation.
 Route::group(['prefix' => 'root/elevation', 'middleware' => ['not-impersonating']], function () {
     Route::get('/', [RootElevationController::class, 'show'])->name('root.elevation.show');
-    Route::post('/', [RootElevationController::class, 'store'])->middleware('throttle:crucial')->name('root.elevation.store');
+    // Elevation unlocks every write on the instance, so a session alone is
+    // not enough: a TOTP code, or the password without a second factor.
+    Route::post('/', [RootElevationController::class, 'store'])
+        ->middleware(['throttle:crucial', 'root', '2fa'])
+        ->name('root.elevation.store');
     Route::delete('/', [RootElevationController::class, 'destroy'])->name('root.elevation.destroy');
 });
 

@@ -133,9 +133,13 @@ class SpaceControllerTest extends TestCase
             'is_active' => true,
         ]);
 
+        $team = Team::factory()->create();
+        $this->assignTeamRole($team, $this->user, 'owner');
+
         $response = $this->postJson(route('mgmt.spaces.store'), [
             'name' => 'Self-Hosted Space',
             'slug' => 'self-hosted-space',
+            'team_id' => $team->id,
         ]);
 
         $response->assertStatus(201);
@@ -149,8 +153,36 @@ class SpaceControllerTest extends TestCase
     }
 
     #[Test]
+    public function a_space_needs_a_team_unless_an_elevated_root_creates_it()
+    {
+        Queue::fake();
+        $payload = ['name' => 'No Team', 'slug' => 'no-team'];
+
+        // Member of a space only, no team: nowhere to create one.
+        $this->actingAs($this->user)
+            ->postJson(route('mgmt.spaces.store'), $payload)
+            ->assertForbidden();
+
+        $this->assignTeamRole(Team::factory()->create(), $this->user, 'owner');
+        app('auth')->forgetGuards();
+
+        $this->actingAs($this->user)
+            ->postJson(route('mgmt.spaces.store'), $payload)
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('team_id');
+
+        $this->assertDatabaseMissing('spaces', ['slug' => 'no-team']);
+
+        $this->actingAs($this->rootUser)
+            ->postJson(route('mgmt.spaces.store'), $payload)
+            ->assertCreated()
+            ->assertJsonPath('data.team_id', null);
+    }
+
+    #[Test]
     public function user_cannot_create_a_space_with_invalid_data()
     {
+        $this->assignTeamRole(Team::factory()->create(), $this->user, 'owner');
         $this->actingAs($this->user);
 
         $response = $this->postJson(route('mgmt.spaces.store'), [

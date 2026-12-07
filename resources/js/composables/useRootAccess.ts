@@ -2,6 +2,7 @@ import { useMutation, useQueryClient } from '@tanstack/vue-query'
 import { toast } from 'vue-sonner'
 
 import { api } from '~/api'
+import type { StepUpCredential, StepUpError } from '~/api/resources/personal-access-tokens'
 import { toastError } from '~/lib/toast-error'
 import type { ElevationDuration } from '~/types/provider-console'
 
@@ -25,13 +26,25 @@ export function useRootAccess() {
 
   const useElevateMutation = () =>
     useMutation({
-      mutationFn: ({ reason, duration }: { reason: string; duration: ElevationDuration }) =>
-        api.rootAccess.elevate(reason, duration),
+      mutationFn: ({
+        reason,
+        duration,
+        credential,
+      }: {
+        reason: string
+        duration: ElevationDuration
+        credential?: StepUpCredential
+      }) => api.rootAccess.elevate(reason, duration, credential),
       onSuccess: () => {
         void queryClient.invalidateQueries()
         toast.success(t('rootAccess.toasts.elevated'))
       },
-      onError: (error) => toastError(t, 'rootAccess.toasts.failed', error),
+      onError: (error: StepUpError) => {
+        // 423 asks for the step-up and 403 is a wrong credential. The dialog prompts for both.
+        if (error.status === 423 || error.status === 403) return
+
+        toastError(t, 'rootAccess.toasts.failed', error)
+      },
     })
 
   const useEndElevationMutation = () =>

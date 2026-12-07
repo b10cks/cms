@@ -19,15 +19,17 @@ class AuthenticateDataApiTest extends TestCase
     use LazilyRefreshDatabase;
 
     private AuthenticateDataApi $middleware;
+
     private Request $request;
+
     private Space $space;
 
     protected function setUp(): void
     {
         parent::setUp();
 
-        $this->middleware = new AuthenticateDataApi();
-        $this->request = new Request();
+        $this->middleware = new AuthenticateDataApi;
+        $this->request = new Request;
 
         $router = app('router');
         $router->get('/{space}/', function () {
@@ -109,7 +111,7 @@ class AuthenticateDataApiTest extends TestCase
         Token::factory()->create([
             'space_id' => $this->space->id,
             'token' => 'expired-token',
-            'expires_at' => now()->subDay()
+            'expires_at' => now()->subDay(),
         ]);
 
         $this->mockRoute(['token' => 'expired-token']);
@@ -126,7 +128,7 @@ class AuthenticateDataApiTest extends TestCase
         Token::factory()->create([
             'space_id' => $this->space->id,
             'token' => 'perpetual-token',
-            'expires_at' => null
+            'expires_at' => null,
         ]);
 
         $this->mockRoute(['token' => 'perpetual-token']);
@@ -153,5 +155,30 @@ class AuthenticateDataApiTest extends TestCase
         $this->expectExceptionMessage('Invalid or expired api token');
 
         $this->middleware->handle($this->request, fn () => null);
+    }
+
+    #[Test]
+    public function it_enforces_the_execution_limit_without_usage_tracking(): void
+    {
+        config(['app.track_usage' => false]);
+        $limited = Token::factory()->create([
+            'space_id' => $this->space->id,
+            'token' => 'limited-token',
+            'execution_limit' => 2,
+        ]);
+
+        $this->mockRoute(['token' => 'valid-token']);
+        $this->middleware->handle($this->request, fn () => 'next');
+        $this->assertSame(0, $this->token->fresh()->execution_count, 'A token without a limit must not cost a write.');
+
+        $this->mockRoute(['token' => 'limited-token']);
+        $this->middleware->handle($this->request, fn () => 'next');
+        $this->middleware->handle($this->request, fn () => 'next');
+        $this->assertSame(2, $limited->fresh()->execution_count);
+
+        $this->expectException(UnauthorizedHttpException::class);
+        $this->expectExceptionMessage('Token usage limit exceeded');
+
+        $this->middleware->handle($this->request, fn () => 'next');
     }
 }
