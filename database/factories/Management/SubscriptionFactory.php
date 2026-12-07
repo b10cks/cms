@@ -18,15 +18,10 @@ class SubscriptionFactory extends Factory
         return [
             'space_id' => Space::factory(),
             'name' => fake()->words(2, true),
-            'lemon_squeezy_id' => (string)fake()->unique()->numberBetween(1000, 9999),
+            'stripe_subscription_id' => 'sub_'.fake()->unique()->bothify('????????????????'),
+            'stripe_customer_id' => 'cus_'.fake()->bothify('??????????????'),
             'status' => fake()->randomElement(['active', 'cancelled', 'expired']),
-            'variant_id' => (string)fake()->numberBetween(1, 100),
-            'product_id' => (string)fake()->numberBetween(1, 100),
             'quantity' => fake()->numberBetween(1, 5),
-            'attributes' => [
-                'plan' => fake()->randomElement(['starter', 'pro', 'enterprise']),
-                'features' => fake()->randomElements(['api', 'webhooks', 'custom_domain'], 2),
-            ],
             'renews_at' => fake()->dateTimeBetween('+1 month', '+2 months'),
             'ends_at' => null,
             'trial_ends_at' => fake()->optional()->dateTimeBetween('+1 week', '+2 weeks'),

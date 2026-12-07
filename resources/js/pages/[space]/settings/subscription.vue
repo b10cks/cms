@@ -44,6 +44,7 @@ const {
   useCancelMutation,
   useResumeMutation,
   useDiscardPendingMutation,
+  usePortalMutation,
   useProposalQuery,
   useCreateProposalMutation,
   useRevokeProposalMutation,
@@ -60,6 +61,7 @@ const { mutate: reinitPayment, isPending: isReiniting } = useReinitPaymentMutati
 const { mutate: cancelSub, isPending: isCancelling } = useCancelMutation()
 const { mutate: resumeSub, isPending: isResuming } = useResumeMutation()
 const { mutate: discardPending, isPending: isDiscarding } = useDiscardPendingMutation()
+const { mutate: openPortal, isPending: isOpeningPortal } = usePortalMutation()
 const { data: proposal } = useProposalQuery()
 const { mutate: createProposal, isPending: isProposing } = useCreateProposalMutation()
 const { mutate: revokeProposal, isPending: isRevokingProposal } = useRevokeProposalMutation()
@@ -155,7 +157,9 @@ const pendingSub = computed(() => {
 
 // States where re-entering the checkout flow via generic checkout() makes sense.
 // 'pending' is intentionally excluded — it must use reinitPayment() exclusively.
-const RETRYABLE_STATUSES: SubscriptionStatus[] = ['past_due', 'unpaid', 'cancelled', 'expired']
+// 'past_due' is too: Stripe retries the renewal once the payment method is
+// fixed in the billing portal, a new checkout would buy a second subscription.
+const RETRYABLE_STATUSES: SubscriptionStatus[] = ['unpaid', 'cancelled', 'expired']
 
 const canRetryCheckout = computed(
   () =>
@@ -543,19 +547,17 @@ const payProposal = () => {
           <!-- Actions -->
           <div class="flex flex-wrap gap-2 pt-2">
             <Button
-              v-if="current.billing_portal_url"
-              variant="outline"
-              as="a"
-              :href="current.billing_portal_url"
-              target="_blank"
+              v-if="current.has_billing_account"
+              :variant="current.status === 'past_due' ? 'warning' : 'outline'"
+              :loading="isOpeningPortal"
+              @click="openPortal()"
             >
               <Icon name="lucide:external-link" />
               {{ $t('actions.subscriptions.manageBilling') }}
             </Button>
 
-            <!-- Re-enter payment flow for past_due / unpaid (billing portal preferred, but offer direct retry too) -->
             <Button
-              v-if="canRetryCheckout && ['past_due', 'unpaid'].includes(current.status)"
+              v-if="canRetryCheckout && current.status === 'unpaid'"
               variant="outline"
               :loading="isCheckingOut"
               @click="

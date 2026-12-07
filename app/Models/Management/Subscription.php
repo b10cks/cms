@@ -19,19 +19,17 @@ use Illuminate\Support\Carbon;
  * @property string $space_id
  * @property string|null $plan_id
  * @property string $name
- * @property string|null $lemon_squeezy_id
- * @property string|null $ls_customer_id
- * @property string|null $billing_portal_url
+ * @property string|null $stripe_subscription_id
+ * @property string|null $stripe_customer_id
+ * @property string|null $stripe_price_id
+ * @property string|null $stripe_checkout_session_id
  * @property string $status
- * @property string $variant_id
- * @property string $product_id
  * @property int $quantity
  * @property string $billing_interval
  * @property array<array-key, mixed>|null $quotas
  * @property Carbon|null $renews_at
  * @property Carbon|null $ends_at
  * @property Carbon|null $trial_ends_at
- * @property array<array-key, mixed>|null $attributes
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  * @property-read Space $space
@@ -41,20 +39,16 @@ use Illuminate\Support\Carbon;
  * @method static \Illuminate\Database\Eloquent\Builder<static>|Subscription newModelQuery()
  * @method static \Illuminate\Database\Eloquent\Builder<static>|Subscription newQuery()
  * @method static \Illuminate\Database\Eloquent\Builder<static>|Subscription query()
- * @method static \Illuminate\Database\Eloquent\Builder<static>|Subscription whereAttributes($value)
  * @method static \Illuminate\Database\Eloquent\Builder<static>|Subscription whereCreatedAt($value)
  * @method static \Illuminate\Database\Eloquent\Builder<static>|Subscription whereEndsAt($value)
  * @method static \Illuminate\Database\Eloquent\Builder<static>|Subscription whereId($value)
- * @method static \Illuminate\Database\Eloquent\Builder<static>|Subscription whereLemonSqueezyId($value)
  * @method static \Illuminate\Database\Eloquent\Builder<static>|Subscription whereName($value)
- * @method static \Illuminate\Database\Eloquent\Builder<static>|Subscription whereProductId($value)
  * @method static \Illuminate\Database\Eloquent\Builder<static>|Subscription whereQuantity($value)
  * @method static \Illuminate\Database\Eloquent\Builder<static>|Subscription whereRenewsAt($value)
  * @method static \Illuminate\Database\Eloquent\Builder<static>|Subscription whereSpaceId($value)
  * @method static \Illuminate\Database\Eloquent\Builder<static>|Subscription whereStatus($value)
  * @method static \Illuminate\Database\Eloquent\Builder<static>|Subscription whereTrialEndsAt($value)
  * @method static \Illuminate\Database\Eloquent\Builder<static>|Subscription whereUpdatedAt($value)
- * @method static \Illuminate\Database\Eloquent\Builder<static>|Subscription whereVariantId($value)
  *
  * @mixin \Eloquent
  */
@@ -70,23 +64,20 @@ class Subscription extends GlobalModel
         'space_id',
         'plan_id',
         'name',
-        'lemon_squeezy_id',
-        'ls_customer_id',
-        'billing_portal_url',
+        'stripe_subscription_id',
+        'stripe_customer_id',
+        'stripe_price_id',
+        'stripe_checkout_session_id',
         'status',
-        'variant_id',
-        'product_id',
         'quantity',
         'billing_interval',
         'quotas',
         'renews_at',
         'ends_at',
         'trial_ends_at',
-        'attributes',
     ];
 
     protected $casts = [
-        'attributes' => 'array',
         'quotas' => 'array',
         'renews_at' => 'datetime',
         'ends_at' => 'datetime',
@@ -104,7 +95,7 @@ class Subscription extends GlobalModel
                 return;
             }
 
-            $relevant = ['status', 'plan_id', 'quotas', 'lemon_squeezy_id', 'renews_at', 'ends_at'];
+            $relevant = ['status', 'plan_id', 'quotas', 'stripe_subscription_id', 'renews_at', 'ends_at'];
 
             if (! $subscription->wasRecentlyCreated && ! $subscription->wasChanged($relevant)) {
                 return;
@@ -140,10 +131,10 @@ class Subscription extends GlobalModel
      * Whether the subscription currently grants its plan's entitlements.
      *
      * Beyond the plainly active statuses this includes two grace states:
-     * - cancelled but paid through the period (`ends_at` in the future) — a
-     *   LemonSqueezy cancellation keeps the subscription until period end;
-     * - past_due — LemonSqueezy is retrying the payment (dunning); it resolves
-     *   to active on recovery or unpaid/expired on final failure.
+     * - cancelled but paid through the period (`ends_at` in the future): a
+     *   cancellation at period end keeps the subscription until then;
+     * - past_due: Stripe is retrying the payment; it resolves to active on
+     *   recovery or unpaid/expired on final failure.
      */
     public function isActive(): bool
     {
@@ -168,18 +159,19 @@ class Subscription extends GlobalModel
             && $this->ends_at->isFuture();
     }
 
+    /** Not backed by a Stripe subscription: a free plan or a direct activation. */
     public function isFree(): bool
     {
-        return $this->lemon_squeezy_id === null && $this->ls_customer_id === null;
+        return $this->stripe_subscription_id === null;
     }
 
     /**
-     * A paid, live subscription: backed by a LemonSqueezy subscription and in
-     * an active state. This is the gate for provisioning paid-plan resources.
+     * A paid, live subscription: backed by a Stripe subscription and in an
+     * active state. This is the gate for provisioning paid-plan resources.
      */
     public function isPaid(): bool
     {
-        return $this->lemon_squeezy_id !== null && $this->isActive();
+        return $this->stripe_subscription_id !== null && $this->isActive();
     }
 
     /**

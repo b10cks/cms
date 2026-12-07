@@ -1,8 +1,6 @@
 <?php
 
-use App\Http\Controllers\Mgmt\LemonSqueezyWebhookController;
-use App\Http\Middleware\VerifyLemonSqueezyWebhook;
+use App\Http\Controllers\Mgmt\StripeWebhookController;
 
-Route::post('lemonsqueezy', LemonSqueezyWebhookController::class)
-    ->middleware(VerifyLemonSqueezyWebhook::class)
-    ->name('lemonsqueezy');
+// The controller verifies the Stripe-Signature header itself.
+Route::post('stripe', StripeWebhookController::class)->name('stripe');

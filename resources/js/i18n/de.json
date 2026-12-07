@@ -2370,6 +2370,13 @@
         "date": "Datum",
         "amount": "Betrag",
         "status": "Status"
+      },
+      "status": {
+        "draft": "Entwurf",
+        "open": "Offen",
+        "paid": "Bezahlt",
+        "uncollectible": "Uneinbringlich",
+        "void": "Storniert"
       }
     },
     "settings": {
@@ -5901,6 +5908,7 @@
       "downgradeScheduled": "Downgrade geplant — dein bezahlter Plan bleibt bis zum Ende des Abrechnungszeitraums aktiv.",
       "resumeSuccess": "Abo fortgesetzt.",
       "resumeError": "Abo konnte nicht fortgesetzt werden: {error}",
+      "portalError": "Abrechnungsverwaltung konnte nicht geöffnet werden: {error}",
       "proposalSent": "Zahlungsanfrage gesendet.",
       "proposalRevoked": "Zahlungsanfrage zurückgezogen.",
       "proposalError": "Zahlungsanfrage fehlgeschlagen: {error}",

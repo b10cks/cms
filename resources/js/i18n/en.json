@@ -2360,6 +2360,13 @@
         "date": "Date",
         "amount": "Amount",
         "status": "Status"
+      },
+      "status": {
+        "draft": "Draft",
+        "open": "Open",
+        "paid": "Paid",
+        "uncollectible": "Uncollectible",
+        "void": "Void"
       }
     },
     "settings": {
@@ -5885,6 +5892,7 @@
       "downgradeScheduled": "Downgrade scheduled — your paid plan stays active until the end of the billing period.",
       "resumeSuccess": "Subscription resumed.",
       "resumeError": "Failed to resume subscription: {error}",
+      "portalError": "Could not open billing management: {error}",
       "proposalSent": "Payment request sent.",
       "proposalRevoked": "Payment request withdrawn.",
       "proposalError": "Payment request failed: {error}",

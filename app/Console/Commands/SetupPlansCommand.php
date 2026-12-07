@@ -9,11 +9,11 @@ class SetupPlansCommand extends Command
 {
     protected $signature = 'plans:setup
         {--list : List existing plans and exit}
-        {--link : Interactively link plans to LemonSqueezy product/variant IDs}
+        {--link : Interactively link plans to their Stripe price ids}
         {--self-hosted : Seed a single unlimited free plan instead of the SaaS tiers}
         {--force : Overwrite existing plan data with defaults}';
 
-    protected $description = 'Bootstrap default plans and optionally link them to LemonSqueezy';
+    protected $description = 'Bootstrap default plans and optionally link them to Stripe prices';
 
     /**
      * Default plan definitions.
@@ -304,7 +304,7 @@ class SetupPlansCommand extends Command
         $this->upsertDefaultPlans();
 
         if ($this->option('link')) {
-            $this->linkToLemonSqueezy();
+            $this->linkToStripe();
         }
 
         $this->newLine();
@@ -335,15 +335,12 @@ class SetupPlansCommand extends Command
                 continue;
             }
 
-            // Preserve existing LS IDs when updating with --force
-            $lsProductId = $plan?->ls_product_id;
-            $lsVariantId = $plan?->ls_variant_id;
-
+            // --force resets the plan's content, never its Stripe prices.
             $plan = Plan::updateOrCreate(
                 ['sort_order' => $data['sort_order']],
                 array_merge($data, [
-                    'ls_product_id' => $lsProductId,
-                    'ls_variant_id' => $lsVariantId,
+                    'stripe_price_id' => $plan?->stripe_price_id,
+                    'stripe_price_id_yearly' => $plan?->stripe_price_id_yearly,
                     'is_active' => true,
                 ])
             );
@@ -402,11 +399,11 @@ class SetupPlansCommand extends Command
         }
     }
 
-    private function linkToLemonSqueezy(): void
+    private function linkToStripe(): void
     {
         $this->newLine();
-        $this->line('<fg=cyan>Link plans to LemonSqueezy variants</>');
-        $this->line('Leave blank to keep current value. Find IDs at <fg=gray>app.lemonsqueezy.com/products</>.');
+        $this->line('<fg=cyan>Link plans to Stripe prices</>');
+        $this->line('Leave blank to keep the current value, enter "-" to clear it. Find price ids at <fg=gray>dashboard.stripe.com/products</>.');
         $this->newLine();
 
         $paidPlans = Plan::where('is_free', false)->orderBy('sort_order')->get();
@@ -421,33 +418,12 @@ class SetupPlansCommand extends Command
             $name = $plan->name['default'] ?? $plan->name['en'] ?? 'Plan';
             $this->line("<fg=white;options=bold>{$name}</> (€{$plan->price}/{$plan->period})");
 
-            $productId = $this->ask(
-                "  Product ID [{$plan->ls_product_id}]",
-                $plan->ls_product_id ?? ''
-            );
+            $updates = array_filter([
+                'stripe_price_id' => $this->askPriceId('Monthly price', $plan->stripe_price_id),
+                'stripe_price_id_yearly' => $this->askPriceId('Yearly price', $plan->stripe_price_id_yearly),
+            ], fn (string|false|null $value): bool => $value !== false);
 
-            $variantId = $this->ask(
-                "  Variant ID (monthly) [{$plan->ls_variant_id}]",
-                $plan->ls_variant_id ?? ''
-            );
-
-            $yearlyVariantId = $this->ask(
-                "  Variant ID (yearly) [{$plan->ls_variant_id_yearly}]",
-                $plan->ls_variant_id_yearly ?? ''
-            );
-
-            $updates = [];
-            if ($productId !== '' && $productId !== $plan->ls_product_id) {
-                $updates['ls_product_id'] = $productId ?: null;
-            }
-            if ($variantId !== '' && $variantId !== $plan->ls_variant_id) {
-                $updates['ls_variant_id'] = $variantId ?: null;
-            }
-            if ($yearlyVariantId !== '' && $yearlyVariantId !== $plan->ls_variant_id_yearly) {
-                $updates['ls_variant_id_yearly'] = $yearlyVariantId ?: null;
-            }
-
-            if (! empty($updates)) {
+            if ($updates !== []) {
                 $plan->update($updates);
                 $this->line('  <fg=green>saved</>');
             } else {
@@ -456,6 +432,18 @@ class SetupPlansCommand extends Command
 
             $this->newLine();
         }
+    }
+
+    /** @return string|false|null A new price id, null to clear, false to keep. */
+    private function askPriceId(string $label, ?string $current): string|false|null
+    {
+        $answer = trim((string) $this->ask("  {$label} [".($current ?? '-').']', ''));
+
+        return match (true) {
+            $answer === '' || $answer === $current => false,
+            $answer === '-' => null,
+            default => $answer,
+        };
     }
 
     private function listPlans(): int
@@ -473,12 +461,12 @@ class SetupPlansCommand extends Command
             $p->name['default'] ?? '-',
             $p->is_free ? 'free' : "€{$p->price}/{$p->period}",
             $p->is_active ? '<fg=green>active</>' : '<fg=gray>inactive</>',
-            $p->ls_product_id ?? '<fg=gray>-</>',
-            $p->ls_variant_id ?? '<fg=gray>-</>',
+            $p->stripe_price_id ?? '<fg=gray>-</>',
+            $p->stripe_price_id_yearly ?? '<fg=gray>-</>',
         ])->toArray();
 
         $this->table(
-            ['ID', 'Name', 'Price', 'Status', 'LS Product ID', 'LS Variant ID'],
+            ['ID', 'Name', 'Price', 'Status', 'Stripe price (month)', 'Stripe price (year)'],
             $rows
         );
 

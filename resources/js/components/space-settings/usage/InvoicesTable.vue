@@ -18,14 +18,14 @@ const props = defineProps<{
   loading?: boolean
 }>()
 
-function statusVariant(status: string | null) {
+function statusVariant(status: InvoiceResource['status']) {
   switch (status) {
     case 'paid':
       return 'success'
-    case 'refunded':
     case 'void':
+    case 'uncollectible':
       return 'secondary'
-    case 'pending':
+    case 'open':
       return 'warning'
     default:
       return 'surface'
@@ -66,7 +66,7 @@ function formatDate(value: string | null): string {
             <TableCell class="font-medium">{{ invoice.total_formatted }}</TableCell>
             <TableCell>
               <Badge :variant="statusVariant(invoice.status)">
-                {{ invoice.status_formatted ?? invoice.status }}
+                {{ invoice.status ? $t(`labels.invoices.status.${invoice.status}`) : '—' }}
               </Badge>
             </TableCell>
             <TableCell class="text-right">

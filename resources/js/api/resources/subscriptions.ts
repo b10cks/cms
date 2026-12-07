@@ -47,6 +47,11 @@ export class Subscriptions {
     return this.client.post<{ message: string }>(`${this.basePath}/resume`, {})
   }
 
+  /** A short-lived Customer Portal link for the space's billing account. */
+  public async portal(): Promise<{ url: string }> {
+    return this.client.post<{ url: string }>(`${this.basePath}/portal`, {})
+  }
+
   /** The space's current open payment request (agency flow), if any. */
   public async proposal(): Promise<ApiResponse<PlanProposalResource | null>> {
     return this.client.get<ApiResponse<PlanProposalResource | null>>(`${this.basePath}/proposal`)

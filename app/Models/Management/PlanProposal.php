@@ -11,7 +11,7 @@ use Illuminate\Support\Carbon;
 /**
  * A payment request: someone with billing rights (typically an agency) picks a
  * plan for the space and asks a client-side contact to complete the checkout,
- * so the client becomes the LemonSqueezy customer and owns the billing
+ * so the client becomes the Stripe customer and owns the billing
  * relationship. At most one open proposal exists per space.
  *
  * @property string $id

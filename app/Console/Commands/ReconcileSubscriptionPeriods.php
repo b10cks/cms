@@ -9,7 +9,7 @@ use Illuminate\Support\Facades\Log;
 
 /**
  * Safety net for the event-driven period reconciliation: closes cycles that
- * rolled over via the hourly LemonSqueezy sync and opens any missing periods.
+ * rolled over via the hourly Stripe sync and opens any missing periods.
  * Idempotent — running it repeatedly is a no-op when everything is in sync.
  */
 class ReconcileSubscriptionPeriods extends Command

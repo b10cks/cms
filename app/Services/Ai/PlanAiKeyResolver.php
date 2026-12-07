@@ -12,8 +12,8 @@ use App\Models\Management\Subscription;
  *
  * Eligibility:
  *  - The space must have a currently active subscription (active/on_trial).
- *  - Paid plans additionally require a live, paid LemonSqueezy subscription
- *    (a linked lemon_squeezy_id in an active state). Free plans are eligible
+ *  - Paid plans additionally require a live, paid Stripe subscription
+ *    (a linked stripe_subscription_id in an active state). Free plans are eligible
  *    while active.
  *  - The plan's quota must define an AI credit. `quotas.aiCredit` is the USD
  *    spend limit. `quotas === null` denotes an unlimited tier (e.g. Enterprise).
@@ -34,7 +34,7 @@ class PlanAiKeyResolver
             return AiKeySpec::ineligible();
         }
 
-        // Paid plans must be backed by a live, paid LemonSqueezy subscription.
+        // Paid plans must be backed by a live, paid Stripe subscription.
         if (! $plan->is_free && ! $subscription->isPaid()) {
             return AiKeySpec::ineligible();
         }

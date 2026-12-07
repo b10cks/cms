@@ -11,7 +11,7 @@ use Illuminate\Console\Command;
  * Manage custom (non-public) plans for agencies and subsidized deals. Custom
  * plans never appear in the public plan list; they are offered only to spaces
  * they have been granted to, where they show up in the plan picker and can be
- * checked out like any other plan (via their own LemonSqueezy variants).
+ * checked out like any other plan (via their own Stripe prices).
  *
  * Per-space quota tweaks on top of any plan are possible with `--override`,
  * which writes the subscription-level quota override.
@@ -24,9 +24,8 @@ class CustomPlanCommand extends Command
         {--price= : Monthly price, e.g. 29.00 (create)}
         {--yearly-price= : Yearly price (create, optional)}
         {--quotas= : JSON quotas, e.g. \'{"traffic":536870912000,"storage":53687091200,"aiCredit":25}\' (create/override)}
-        {--product-id= : LemonSqueezy product ID (create)}
-        {--variant-id= : LemonSqueezy monthly variant ID (create)}
-        {--yearly-variant-id= : LemonSqueezy yearly variant ID (create)}
+        {--price-id= : Stripe monthly price ID (create)}
+        {--yearly-price-id= : Stripe yearly price ID (create)}
         {--plan= : Plan ID (grant/revoke)}
         {--space= : Space ID or slug (grant/revoke/override)}';
 
@@ -62,10 +61,9 @@ class CustomPlanCommand extends Command
             'yearly_price' => $this->option('yearly-price'),
             'period' => 'month',
             'quotas' => $quotas,
-            'ls_product_id' => $this->option('product-id'),
-            'ls_variant_id' => $this->option('variant-id'),
-            'ls_variant_id_yearly' => $this->option('yearly-variant-id'),
-            'is_free' => (float) $price === 0.0 && $this->option('variant-id') === null,
+            'stripe_price_id' => $this->option('price-id'),
+            'stripe_price_id_yearly' => $this->option('yearly-price-id'),
+            'is_free' => (float) $price === 0.0 && $this->option('price-id') === null,
             'is_public' => false,
             'is_active' => true,
             'sort_order' => 1000,

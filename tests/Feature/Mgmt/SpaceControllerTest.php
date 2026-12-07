@@ -220,10 +220,8 @@ class SpaceControllerTest extends TestCase
             'space_id' => $this->space->id,
             'plan_id' => $plan->id,
             'name' => 'Scale',
-            'lemon_squeezy_id' => 'sub_active',
+            'stripe_subscription_id' => 'sub_active',
             'status' => 'active',
-            'variant_id' => 'variant-active',
-            'product_id' => 'product-active',
             'quantity' => 1,
         ]);
 
@@ -231,10 +229,8 @@ class SpaceControllerTest extends TestCase
             'space_id' => $this->space->id,
             'plan_id' => $plan->id,
             'name' => 'Scale',
-            'lemon_squeezy_id' => null,
+            'stripe_subscription_id' => null,
             'status' => 'pending',
-            'variant_id' => 'variant-pending',
-            'product_id' => 'product-pending',
             'quantity' => 1,
         ]);
 

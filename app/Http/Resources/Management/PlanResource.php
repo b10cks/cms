@@ -27,7 +27,7 @@ class PlanResource extends JsonResource
             'recommended' => $this->is_recommended,
             'sort_order' => $this->sort_order,
             'contact_url' => $this->contact_url,
-            // ls_product_id / ls_variant_id intentionally not exposed
+            // Stripe price ids are intentionally not exposed
         ];
     }
 }

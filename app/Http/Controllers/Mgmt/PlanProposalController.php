@@ -15,7 +15,7 @@ use Illuminate\Http\Request;
 /**
  * Payment requests (agency flow): a member with billing rights proposes a plan
  * and hands the checkout to a client-side contact, who then becomes the
- * LemonSqueezy customer. The proposal itself never creates a subscription —
+ * Stripe customer. The proposal itself never creates a subscription —
  * the invited contact runs the regular checkout, so the billing identity is
  * theirs.
  */

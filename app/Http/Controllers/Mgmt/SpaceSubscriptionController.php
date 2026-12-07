@@ -3,25 +3,26 @@
 namespace App\Http\Controllers\Mgmt;
 
 use App\Actions\Subscription\ActivateDirectSubscription;
-use App\Actions\Subscription\SyncSubscriptionFromLemonSqueezy;
+use App\Actions\Subscription\StartSubscriptionCheckout;
+use App\Actions\Subscription\SyncSubscriptionFromStripe;
 use App\Enums\SubscriptionStatus;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\Management\SubscriptionResource;
 use App\Models\Management\Plan;
 use App\Models\Management\Space;
 use App\Models\Management\Subscription;
-use App\Services\LemonSqueezy\LemonSqueezyService;
-use GuzzleHttp\Exception\ClientException;
+use App\Services\Stripe\StripeBilling;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\ResourceCollection;
 use Illuminate\Support\Facades\Log;
+use Stripe\Exception\InvalidRequestException;
 
 class SpaceSubscriptionController extends Controller
 {
     public function __construct(
-        private LemonSqueezyService $ls,
-        private SyncSubscriptionFromLemonSqueezy $sync,
+        private StripeBilling $stripe,
+        private SyncSubscriptionFromStripe $sync,
     ) {}
 
     /**
@@ -71,9 +72,10 @@ class SpaceSubscriptionController extends Controller
     }
 
     /**
-     * Initiate a checkout for a plan. Returns a checkout URL for paid plans.
+     * Buy or switch to a plan. A paid space changes the price of its Stripe
+     * subscription; otherwise this returns a checkout URL.
      */
-    public function checkout(Request $request, Space $space): JsonResponse
+    public function checkout(Request $request, Space $space, StartSubscriptionCheckout $startCheckout): JsonResponse
     {
         $this->authorize('manageBilling', $space);
 
@@ -101,13 +103,13 @@ class SpaceSubscriptionController extends Controller
             return response()->json(['message' => 'This plan does not offer yearly billing.'], 422);
         }
 
-        if (! $this->ls->isConfigured()) {
+        if (! $this->stripe->isConfigured()) {
             return response()->json(['message' => 'Payment provider not configured.'], 503);
         }
 
-        $variantId = $plan->variantIdForInterval($interval);
+        $priceId = $plan->priceIdForInterval($interval);
 
-        if (empty($variantId)) {
+        if (empty($priceId)) {
             return response()->json(['message' => 'This plan is not available for purchase.'], 422);
         }
 
@@ -116,17 +118,17 @@ class SpaceSubscriptionController extends Controller
         // The user must cancel the pending subscription first before switching plans.
         $existingPending = Subscription::where('space_id', $space->id)
             ->where('status', SubscriptionStatus::Pending->value)
-            ->whereNull('lemon_squeezy_id')
+            ->whereNull('stripe_subscription_id')
             ->first();
 
         if ($existingPending) {
-            $sameplan = $existingPending->plan_id === $plan->id;
+            $samePlan = $existingPending->plan_id === $plan->id;
 
             return response()->json([
-                'message' => $sameplan
+                'message' => $samePlan
                     ? 'A payment for this plan is already pending. Use "Complete payment" to resume it.'
                     : 'A payment for another plan is already pending. Complete or cancel it before switching plans.',
-                'use_reinit' => $sameplan,
+                'use_reinit' => $samePlan,
                 'pending_plan_id' => $existingPending->plan_id,
             ], 409);
         }
@@ -144,81 +146,21 @@ class SpaceSubscriptionController extends Controller
             return response()->json(['message' => 'Already subscribed to this plan.'], 422);
         }
 
-        // If upgrading from existing paid plan (or switching interval), use an LS
-        // plan change instead of a new checkout.
         $existingPaid = Subscription::where('space_id', $space->id)
             ->active()
-            ->whereNotNull('lemon_squeezy_id')
+            ->whereNotNull('stripe_subscription_id')
             ->first();
 
-        if ($existingPaid && $existingPaid->lemon_squeezy_id) {
-            try {
-                // A cancelled-but-paid-through subscription must be resumed before
-                // LemonSqueezy accepts a variant change.
-                if ($existingPaid->isCancelledWithGrace()) {
-                    $this->ls->resumeSubscription($existingPaid->lemon_squeezy_id);
-                }
-
-                $response = $this->ls->changeSubscriptionVariant($existingPaid->lemon_squeezy_id, $variantId);
-
-                if (! empty($response)) {
-                    // The LS response is authoritative — in particular for status:
-                    // a past_due subscription must not be masked as active just
-                    // because the plan switched.
-                    $this->sync->fromWebhook($response, $existingPaid->id);
-                } else {
-                    $existingPaid->update([
-                        'plan_id' => $plan->id,
-                        'variant_id' => $variantId,
-                        'product_id' => $plan->ls_product_id ?? $existingPaid->product_id,
-                        'billing_interval' => $interval,
-                        // Custom quota overrides don't survive a plan switch.
-                        'quotas' => $existingPaid->plan_id === $plan->id ? $existingPaid->quotas : null,
-                        'name' => $plan->getTranslatedName() ?? 'Subscription',
-                    ]);
-                }
-
-                return response()->json(['checkout_url' => null, 'upgraded' => true]);
-            } catch (\Throwable $e) {
-                Log::error('Failed to change LS subscription variant', [
-                    'space_id' => $space->id,
-                    'ls_id' => $existingPaid->lemon_squeezy_id,
-                    'error' => $e->getMessage(),
-                ]);
-                // Fall through to create new checkout
-            }
+        if ($existingPaid) {
+            return $this->changePlan($existingPaid, $priceId);
         }
 
-        // Create or find the pending subscription before calling LS so we can embed
-        // its local ID in customData — this is the stable key used to link the LS
-        // subscription back to this record during webhook processing and CLI sync.
-        $pending = Subscription::updateOrCreate(
-            ['space_id' => $space->id, 'status' => SubscriptionStatus::Pending->value, 'plan_id' => $plan->id],
-            [
-                'name' => $plan->getTranslatedName() ?? 'Subscription',
-                'lemon_squeezy_id' => null,
-                'variant_id' => $variantId,
-                'product_id' => $plan->ls_product_id ?? '',
-                'quantity' => 1,
-                'billing_interval' => $interval,
-            ]
-        );
-
         try {
-            $user = auth()->user();
-            $redirectUrl = config('app.url')."/{$space->id}/settings/subscription";
-
-            $checkout = $this->ls->createCheckout(
-                variantId: $variantId,
-                email: $user->email,
-                name: $user->display_name ?? $user->name,
-                customData: ['space_id' => $space->id, 'plan_id' => $plan->id, 'subscription_id' => $pending->id],
-                redirectUrl: $redirectUrl,
-            );
-
-            return response()->json(['checkout_url' => $checkout['checkout_url']]);
+            return response()->json([
+                'checkout_url' => $startCheckout->execute($space, $plan, $interval, auth()->user()),
+            ]);
         } catch (\Throwable $e) {
-            Log::error('Failed to create LS checkout', [
+            Log::error('Failed to create Stripe checkout', [
                 'space_id' => $space->id,
                 'plan_id' => $plan->id,
                 'error' => $e->getMessage(),
@@ -232,13 +174,13 @@ class SpaceSubscriptionController extends Controller
      * Re-initiate the checkout flow for a pending subscription.
      * No body required — the pending subscription and its plan are resolved automatically.
      */
-    public function reinit(Space $space): JsonResponse
+    public function reinit(Space $space, StartSubscriptionCheckout $startCheckout): JsonResponse
     {
         $this->authorize('manageBilling', $space);
 
         $pending = Subscription::where('space_id', $space->id)
             ->where('status', SubscriptionStatus::Pending->value)
-            ->whereNull('lemon_squeezy_id')
+            ->whereNull('stripe_subscription_id')
             ->with('plan')
             ->latest()
             ->first();
@@ -248,32 +190,21 @@ class SpaceSubscriptionController extends Controller
         }
 
         $plan = $pending->plan;
-        // Prefer the variant chosen at checkout time (it encodes the interval).
-        $variantId = $pending->variant_id ?: $plan?->variantIdForInterval($pending->billing_interval);
 
-        if (! $plan || empty($variantId)) {
+        if (! $plan || empty($plan->priceIdForInterval($pending->billing_interval))) {
             return response()->json(['message' => 'The pending plan is not available for purchase.'], 422);
         }
 
-        if (! $this->ls->isConfigured()) {
+        if (! $this->stripe->isConfigured()) {
             return response()->json(['message' => 'Payment provider not configured.'], 503);
         }
 
         try {
-            $user = auth()->user();
-            $redirectUrl = config('app.url')."/{$space->id}/settings/subscription";
-
-            $checkout = $this->ls->createCheckout(
-                variantId: $variantId,
-                email: $user->email,
-                name: $user->display_name ?? $user->name ?? $user->email,
-                customData: ['space_id' => $space->id, 'plan_id' => $plan->id, 'subscription_id' => $pending->id],
-                redirectUrl: $redirectUrl,
-            );
-
-            return response()->json(['checkout_url' => $checkout['checkout_url']]);
+            return response()->json([
+                'checkout_url' => $startCheckout->execute($space, $plan, $pending->billing_interval, auth()->user(), $pending),
+            ]);
         } catch (\Throwable $e) {
-            Log::error('Failed to reinit LS checkout for pending subscription', [
+            Log::error('Failed to reinit Stripe checkout for pending subscription', [
                 'space_id' => $space->id,
                 'subscription_id' => $pending->id,
                 'plan_id' => $plan->id,
@@ -293,15 +224,30 @@ class SpaceSubscriptionController extends Controller
     {
         $this->authorize('manageBilling', $space);
 
-        // Only checkouts that never reached LemonSqueezy — a pending row with an
-        // LS id is mid-webhook and resolves on its own.
-        Subscription::where('space_id', $space->id)
+        // Only checkouts that never produced a Stripe subscription — one with
+        // a Stripe id is mid-webhook and resolves on its own.
+        $pending = Subscription::where('space_id', $space->id)
             ->where('status', SubscriptionStatus::Pending->value)
-            ->whereNull('lemon_squeezy_id')
-            ->update([
+            ->whereNull('stripe_subscription_id')
+            ->get();
+
+        foreach ($pending as $subscription) {
+            if ($subscription->stripe_checkout_session_id !== null && $this->stripe->isConfigured()) {
+                try {
+                    $this->stripe->expireCheckoutSession($subscription->stripe_checkout_session_id);
+                } catch (\Throwable $e) {
+                    Log::warning('Could not expire a discarded Stripe checkout', [
+                        'subscription_id' => $subscription->id,
+                        'error' => $e->getMessage(),
+                    ]);
+                }
+            }
+
+            $subscription->update([
                 'status' => SubscriptionStatus::Expired->value,
                 'ends_at' => now(),
             ]);
+        }
 
         return response()->json(null, 204);
     }
@@ -316,7 +262,7 @@ class SpaceSubscriptionController extends Controller
 
         $subscription = Subscription::where('space_id', $space->id)
             ->whereIn('status', SubscriptionStatus::liveValues())
-            ->whereNotNull('lemon_squeezy_id')
+            ->whereNotNull('stripe_subscription_id')
             ->latest()
             ->first();
 
@@ -324,19 +270,18 @@ class SpaceSubscriptionController extends Controller
             return response()->json(['message' => 'No active paid subscription found.'], 404);
         }
 
-        if (! $this->ls->isConfigured()) {
+        if (! $this->stripe->isConfigured()) {
             return response()->json(['message' => 'Payment provider not configured.'], 503);
         }
 
         try {
-            $response = $this->cancelAtLemonSqueezy($subscription);
-            $this->syncCancellation($subscription, $response);
+            $this->cancelAtStripe($subscription);
 
             return response()->json(['message' => 'Subscription cancelled. Access continues until the end of the billing period.']);
         } catch (\Throwable $e) {
-            Log::error('Failed to cancel LS subscription', [
+            Log::error('Failed to cancel Stripe subscription', [
                 'space_id' => $space->id,
-                'ls_id' => $subscription->lemon_squeezy_id,
+                'stripe_subscription_id' => $subscription->stripe_subscription_id,
                 'error' => $e->getMessage(),
             ]);
 
@@ -355,7 +300,7 @@ class SpaceSubscriptionController extends Controller
         $subscription = Subscription::where('space_id', $space->id)
             ->where('status', SubscriptionStatus::Cancelled->value)
             ->where('ends_at', '>', now())
-            ->whereNotNull('lemon_squeezy_id')
+            ->whereNotNull('stripe_subscription_id')
             ->latest()
             ->first();
 
@@ -363,29 +308,91 @@ class SpaceSubscriptionController extends Controller
             return response()->json(['message' => 'No resumable subscription found.'], 404);
         }
 
-        if (! $this->ls->isConfigured()) {
+        if (! $this->stripe->isConfigured()) {
             return response()->json(['message' => 'Payment provider not configured.'], 503);
         }
 
         try {
-            $response = $this->ls->resumeSubscription($subscription->lemon_squeezy_id);
-
-            if (! empty($response)) {
-                $this->sync->fromWebhook($response, $subscription->id);
-            } else {
-                $subscription->update(['status' => SubscriptionStatus::Active->value, 'ends_at' => null]);
-            }
+            $this->sync->fromStripe($this->stripe->undoCancellation($subscription->stripe_subscription_id));
 
             return response()->json(['message' => 'Subscription resumed.']);
         } catch (\Throwable $e) {
-            Log::error('Failed to resume LS subscription', [
+            Log::error('Failed to resume Stripe subscription', [
                 'space_id' => $space->id,
-                'ls_id' => $subscription->lemon_squeezy_id,
+                'stripe_subscription_id' => $subscription->stripe_subscription_id,
                 'error' => $e->getMessage(),
             ]);
 
             return response()->json(['message' => 'Failed to resume subscription. Please try again.'], 500);
         }
+    }
+
+    /**
+     * Open the Customer Portal of the space's billing account.
+     *
+     * Returns a link to Stripe's portal for payment method, billing address
+     * and invoices. Made per request because portal links expire.
+     */
+    public function portal(Space $space): JsonResponse
+    {
+        $this->authorize('manageBilling', $space);
+
+        $customerId = Subscription::where('space_id', $space->id)
+            ->whereNotNull('stripe_customer_id')
+            ->latest()
+            ->value('stripe_customer_id');
+
+        if (! $customerId) {
+            return response()->json(['message' => 'This space has no billing account.'], 404);
+        }
+
+        if (! $this->stripe->isConfigured()) {
+            return response()->json(['message' => 'Payment provider not configured.'], 503);
+        }
+
+        try {
+            return response()->json([
+                'url' => $this->stripe->portalUrl($customerId, config('app.url')."/{$space->id}/settings/subscription"),
+            ]);
+        } catch (\Throwable $e) {
+            Log::error('Failed to open the Stripe customer portal', [
+                'space_id' => $space->id,
+                'error' => $e->getMessage(),
+            ]);
+
+            return response()->json(['message' => 'Failed to open billing management. Please try again.'], 500);
+        }
+    }
+
+    /**
+     * Switch a paid subscription to another price. A failure is reported, never
+     * answered with a new checkout: that would leave the space with two paid
+     * subscriptions.
+     */
+    private function changePlan(Subscription $subscription, string $priceId): JsonResponse
+    {
+        try {
+            $remote = $this->stripe->changePrice($subscription->stripe_subscription_id, $priceId);
+            $this->sync->fromStripe($remote);
+        } catch (\Throwable $e) {
+            Log::error('Failed to change Stripe subscription price', [
+                'space_id' => $subscription->space_id,
+                'stripe_subscription_id' => $subscription->stripe_subscription_id,
+                'error' => $e->getMessage(),
+            ]);
+
+            return response()->json(['message' => 'Failed to change the plan. Please try again.'], 500);
+        }
+
+        // The change waits for its prorated invoice. A declined payment
+        // leaves the old plan in place.
+        if ($remote->pending_update !== null) {
+            return response()->json([
+                'message' => 'The payment for the plan change failed. Update your payment method under "Manage billing" and try again.',
+            ], 402);
+        }
+
+        return response()->json(['checkout_url' => null, 'upgraded' => true]);
     }
 
     /**
@@ -404,33 +411,30 @@ class SpaceSubscriptionController extends Controller
             ->where('ends_at', '>', now())
             ->exists();
 
+        $scheduled = [
+            'checkout_url' => null,
+            'scheduled' => true,
+            'message' => 'Your paid plan stays active until the end of the billing period, then the space switches to Free.',
+        ];
+
         if ($inGrace) {
-            return response()->json([
-                'checkout_url' => null,
-                'scheduled' => true,
-                'message' => 'Your paid plan stays active until the end of the billing period, then the space switches to Free.',
-            ]);
+            return response()->json($scheduled);
         }
 
         $existing = Subscription::where('space_id', $space->id)
             ->whereIn('status', SubscriptionStatus::liveValues())
-            ->whereNotNull('lemon_squeezy_id')
+            ->whereNotNull('stripe_subscription_id')
             ->first();
 
         if ($existing) {
             try {
-                $response = $this->cancelAtLemonSqueezy($existing);
-                $this->syncCancellation($existing, $response);
+                $this->cancelAtStripe($existing);
 
-                return response()->json([
-                    'checkout_url' => null,
-                    'scheduled' => true,
-                    'message' => 'Your paid plan stays active until the end of the billing period, then the space switches to Free.',
-                ]);
+                return response()->json($scheduled);
             } catch (\Throwable $e) {
-                Log::error('Failed to cancel LS subscription for downgrade', [
+                Log::error('Failed to cancel Stripe subscription for downgrade', [
                     'space_id' => $space->id,
-                    'ls_id' => $existing->lemon_squeezy_id,
+                    'stripe_subscription_id' => $existing->stripe_subscription_id,
                     'error' => $e->getMessage(),
                 ]);
 
@@ -444,44 +448,25 @@ class SpaceSubscriptionController extends Controller
     }
 
     /**
-     * Cancel at LemonSqueezy, treating a client error (the subscription is
-     * already terminal on their side, e.g. unpaid or expired) as "nothing to
-     * cancel remotely" so the local downgrade still proceeds.
+     * Cancel at period end and mirror the result. Stripe refuses requests on
+     * a subscription that already ended; then the local row ends now, without
+     * grace, because nothing is paid through.
      */
-    private function cancelAtLemonSqueezy(Subscription $subscription): array
+    private function cancelAtStripe(Subscription $subscription): void
     {
         try {
-            return $this->ls->cancelSubscription($subscription->lemon_squeezy_id);
-        } catch (ClientException $e) {
-            Log::warning('LS refused cancellation; treating subscription as already terminal', [
+            $this->sync->fromStripe($this->stripe->scheduleCancellation($subscription->stripe_subscription_id));
+        } catch (InvalidRequestException $e) {
+            Log::warning('Stripe refused cancellation; treating subscription as already ended', [
                 'space_id' => $subscription->space_id,
-                'ls_id' => $subscription->lemon_squeezy_id,
+                'stripe_subscription_id' => $subscription->stripe_subscription_id,
                 'error' => $e->getMessage(),
             ]);
 
-            return [];
+            $subscription->update([
+                'status' => SubscriptionStatus::Cancelled->value,
+                'ends_at' => now(),
+            ]);
         }
-    }
-
-    /**
-     * Reflect an LS cancellation locally. Prefers the authoritative LS response
-     * (it carries the period-end `ends_at`); falls back to marking the record
-     * cancelled with the renewal date as the grace boundary. A subscription that
-     * was not entitlement-granting (unpaid, paused) gets no grace.
-     */
-    private function syncCancellation(Subscription $subscription, array $lsResponse): void
-    {
-        if (! empty($lsResponse)) {
-            $this->sync->fromWebhook($lsResponse, $subscription->id);
-
-            return;
-        }
-
-        $subscription->update([
-            'status' => SubscriptionStatus::Cancelled->value,
-            'ends_at' => $subscription->isActive()
-                ? ($subscription->ends_at ?? $subscription->renews_at ?? now())
-                : now(),
-        ]);
     }
 }

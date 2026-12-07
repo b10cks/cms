@@ -536,6 +536,7 @@ Route::group(['prefix' => 'spaces/{space}', 'middleware' => 'space.member'], fun
     Route::delete('subscriptions/pending', [SpaceSubscriptionController::class, 'discardPending'])->name('spaces.subscriptions.pending.destroy');
     Route::post('subscriptions/cancel', [SpaceSubscriptionController::class, 'cancel'])->name('spaces.subscriptions.cancel');
     Route::post('subscriptions/resume', [SpaceSubscriptionController::class, 'resume'])->name('spaces.subscriptions.resume');
+    Route::post('subscriptions/portal', [SpaceSubscriptionController::class, 'portal'])->name('spaces.subscriptions.portal');
     Route::get('subscriptions/proposal', [PlanProposalController::class, 'show'])->name('spaces.subscriptions.proposal.show');
     Route::post('subscriptions/proposal', [PlanProposalController::class, 'store'])->name('spaces.subscriptions.proposal.store');
     Route::delete('subscriptions/proposal', [PlanProposalController::class, 'destroy'])->name('spaces.subscriptions.proposal.destroy');

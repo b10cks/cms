@@ -126,7 +126,7 @@ class Kernel extends ConsoleKernel
 
     /**
      * Jobs that only make sense on the hosted b10cks.com deployment:
-     * CloudFront traffic metering, LemonSqueezy billing and per-space
+     * CloudFront traffic metering, Stripe billing and per-space
      * OpenRouter key reconciliation.
      */
     private function saasSchedule(Schedule $schedule): void
@@ -137,7 +137,7 @@ class Kernel extends ConsoleKernel
             ->withoutOverlapping()
             ->runInBackground();
 
-        $schedule->command('subscriptions:sync-lemonsqueezy')
+        $schedule->command('subscriptions:sync-stripe')
             ->hourly()
             ->onOneServer()
             ->withoutOverlapping()
@@ -159,7 +159,7 @@ class Kernel extends ConsoleKernel
             ->withoutOverlapping()
             ->runInBackground();
 
-        // Close billing periods that rolled over via the hourly LS sync and
+        // Close billing periods that rolled over via the hourly Stripe sync and
         // open any missing ones (safety net for the event-driven reconcile).
         $schedule->command('subscriptions:reconcile-periods')
             ->dailyAt('03:00')

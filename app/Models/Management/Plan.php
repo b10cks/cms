@@ -18,9 +18,8 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property string|null $yearly_price
  * @property string $period
  * @property array|null $quotas
- * @property string|null $ls_product_id
- * @property string|null $ls_variant_id
- * @property string|null $ls_variant_id_yearly
+ * @property string|null $stripe_price_id
+ * @property string|null $stripe_price_id_yearly
  * @property string|null $contact_url
  * @property bool $is_free
  * @property bool $is_recommended
@@ -47,9 +46,8 @@ class Plan extends GlobalModel
         'yearly_price',
         'period',
         'quotas',
-        'ls_product_id',
-        'ls_variant_id',
-        'ls_variant_id_yearly',
+        'stripe_price_id',
+        'stripe_price_id_yearly',
         'contact_url',
         'is_free',
         'is_recommended',
@@ -88,10 +86,19 @@ class Plan extends GlobalModel
         return $this->yearly_price !== null;
     }
 
-    /** The LemonSqueezy variant that sells the given billing interval. */
-    public function variantIdForInterval(string $interval): ?string
+    /** The Stripe price that sells the given billing interval. */
+    public function priceIdForInterval(string $interval): ?string
     {
-        return $interval === 'year' ? $this->ls_variant_id_yearly : $this->ls_variant_id;
+        return $interval === 'year' ? $this->stripe_price_id_yearly : $this->stripe_price_id;
+    }
+
+    /** The plan a Stripe price sells, by either interval's price. */
+    public static function forStripePrice(string $priceId): ?self
+    {
+        return self::query()
+            ->where('stripe_price_id', $priceId)
+            ->orWhere('stripe_price_id_yearly', $priceId)
+            ->first();
     }
 
     /** Price for the given billing interval (yearly falls back to null when unsupported). */

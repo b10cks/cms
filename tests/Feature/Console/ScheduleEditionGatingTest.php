@@ -11,7 +11,7 @@ class ScheduleEditionGatingTest extends TestCase
 {
     private const SAAS_COMMANDS = [
         'cloudfront:ingest-logs',
-        'subscriptions:sync-lemonsqueezy',
+        'subscriptions:sync-stripe',
         'usage:check-quotas',
         'ai:reissue-keys',
         'subscriptions:reconcile-periods',

@@ -17,12 +17,10 @@ interface SubscriptionResource {
   status: SubscriptionStatus
   is_active: boolean
   is_free: boolean
-  variant_id: string
-  product_id: string
   quantity: number
   billing_interval: BillingInterval
   quotas: PlanQuotas | null
-  billing_portal_url: string | null
+  has_billing_account: boolean
   renews_at: string | null
   ends_at: string | null
   trial_ends_at: string | null
