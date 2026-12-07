@@ -18,7 +18,7 @@ class RequireTotpVerification
         private PasskeyService $passkeys,
     ) {}
 
-    public function handle(Request $request, Closure $next): Response
+    public function handle(Request $request, Closure $next, ?string $mode = null): Response
     {
         $user = auth()->user();
 
@@ -38,7 +38,7 @@ class RequireTotpVerification
             return $this->handlePasswordVerification($request, $next, $user);
         }
 
-        if ($this->twoFactorService->hasGracePeriod($request, $user)) {
+        if ($mode !== 'strict' && $this->twoFactorService->hasGracePeriod($request, $user)) {
             return $next($request);
         }
 

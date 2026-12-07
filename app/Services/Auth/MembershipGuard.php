@@ -80,12 +80,12 @@ class MembershipGuard
     /**
      * The level alone says nothing about a custom role: one at level 120 can
      * carry `space.delete`. So every ability of the role must also be one the
-     * actor holds in the space, or one a system role at or below the actor's
-     * level holds. The second part keeps a team owner able to assign Editor:
-     * they manage the space without holding its content abilities. It does
-     * not apply when the actor changes their own role: there the new role may
-     * only carry abilities the actor already has, or a member manager could
-     * promote themselves to any system role below their level.
+     * actor holds in the space, or — when the actor's own rank comes from a
+     * system space role or an inherited team role (not a restricted custom
+     * role) — one a system role at or below that non-custom rank holds. That
+     * keeps a team owner able to assign Editor without letting a restricted
+     * custom-role holder mint a full system Admin via invite/add, and never
+     * applies to self-assignment.
      */
     public function ensureCanAssignSpaceRole(User $actor, Space $space, Role|string $role, ?User $subject = null): void
     {
@@ -102,15 +102,39 @@ class MembershipGuard
 
         $ceiling = $this->authorizationService->abilitiesForSpace($actor, $space);
         $selfAssignment = $subject !== null && $subject->is($actor);
-        foreach ($selfAssignment ? [] : config('authorization.roles.space', []) as $systemRole) {
-            if ($systemRole['level'] <= $level) {
-                $ceiling = [...$ceiling, ...$systemRole['abilities']];
+
+        if (! $selfAssignment) {
+            $systemLevel = $this->nonCustomSpaceLevel($actor, $space);
+            foreach (config('authorization.roles.space', []) as $systemRole) {
+                if ($systemRole['level'] <= $systemLevel) {
+                    $ceiling = [...$ceiling, ...$systemRole['abilities']];
+                }
             }
         }
 
         if (array_diff($role->abilities ?? [], $ceiling) !== []) {
             $this->denyAbilities();
         }
+    }
+
+    /**
+     * Highest space-equivalent level the actor holds from inherited team roles
+     * or a built-in system space role (excluding custom space roles).
+     */
+    private function nonCustomSpaceLevel(User $actor, Space $space): int
+    {
+        $levels = array_map(
+            fn (string $key) => (int) config("authorization.roles.team.{$key}.level", 0),
+            $this->authorizationService->teamRoleKeysForSpace($actor, $space),
+        );
+
+        $spaceRoleKey = $this->authorizationService->spaceRoleKeyForSpace($actor, $space);
+        $systemSpaceRoles = config('authorization.roles.space', []);
+        if ($spaceRoleKey !== null && array_key_exists($spaceRoleKey, $systemSpaceRoles)) {
+            $levels[] = (int) ($systemSpaceRoles[$spaceRoleKey]['level'] ?? 0);
+        }
+
+        return $levels === [] ? 0 : max($levels);
     }
 
     public function ensureCanManageTeamMember(User $actor, Team $team, User|string $subject): void

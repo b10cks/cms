@@ -25,7 +25,7 @@ class EnsureRevision
             // passing one here pins the redirect to a scheme the instance may
             // not serve. Leaving it out follows APP_URL (see AppServiceProvider).
             return redirect($url, 301, [
-                'cache-control' => $request->query('vid', 'published') === 'published'
+                'cache-control' => $request->input('vid', 'published') === 'published'
                     ? 'public, max-age=60, s-maxage=10'
                     : CacheDataApi::UNCACHEABLE,
                 'x-b10cks-version' => config('app.version'),

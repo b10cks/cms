@@ -20,7 +20,7 @@ class BlockFilter extends AdvancedFilter
             return;
         }
 
-        $this->builder->where('name', 'LIKE', '%'.$this->escapeLike($value).'%');
+        $this->whereLike($this->builder, 'name', '%'.$this->escapeLike($value).'%');
     }
 
     public function slug($value)
@@ -32,7 +32,7 @@ class BlockFilter extends AdvancedFilter
             return;
         }
 
-        $this->builder->where('slug', 'LIKE', '%'.$this->escapeLike($value).'%');
+        $this->whereLike($this->builder, 'slug', '%'.$this->escapeLike($value).'%');
     }
 
     public function folder_id($value)

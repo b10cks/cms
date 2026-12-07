@@ -240,6 +240,11 @@ class IconSvgParser
      */
     private function referencesOnlyFragments(string $value): bool
     {
+        // CSS backslash escapes (e.g. `u\rl(https://…)`) could disguise a url() call.
+        if (str_contains($value, '\\')) {
+            return false;
+        }
+
         $opened = preg_match_all('/url\s*\(/i', $value);
         if ($opened === 0) {
             return true;

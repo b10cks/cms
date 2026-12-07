@@ -36,8 +36,8 @@ class RedirectFilter extends AdvancedFilter
 
         $like = '%'.$this->escapeLike($value).'%';
         $this->builder->where(function ($query) use ($like) {
-            $query->where('source', 'LIKE', $like)
-                ->orWhere('target', 'LIKE', $like);
+            $this->whereLike($query, 'source', $like);
+            $this->whereLike($query, 'target', $like, 'LIKE', 'or');
         });
     }
 }

@@ -120,10 +120,10 @@ Route::group(['prefix' => '2fa'], function () {
         ->name('2fa.verify');
 
     Route::post('disable', TwoFactorDisableController::class)
-        ->middleware(['auth:sanctum', 'stateful', 'throttle:crucial', 'not-impersonating', 'password', '2fa'])
+        ->middleware(['auth:sanctum', 'stateful', 'throttle:crucial', 'not-impersonating', 'password', '2fa:strict'])
         ->name('2fa.disable');
 
     Route::post('backup-codes/regenerate', [TwoFactorBackupCodesController::class, 'regenerate'])
-        ->middleware(['auth:sanctum', 'stateful', 'throttle:crucial', 'not-impersonating', 'password', '2fa'])
+        ->middleware(['auth:sanctum', 'stateful', 'throttle:crucial', 'not-impersonating', 'password', '2fa:strict'])
         ->name('2fa.backup-codes.regenerate');
 });

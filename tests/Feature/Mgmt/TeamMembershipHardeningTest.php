@@ -144,7 +144,7 @@ class TeamMembershipHardeningTest extends TestCase
     }
 
     #[Test]
-    public function a_member_manager_cannot_promote_themselves(): void
+    public function a_member_manager_cannot_promote_themselves_or_grant_unheld_system_roles(): void
     {
         $manager = User::factory()->create();
         $colleague = User::factory()->create();
@@ -155,17 +155,31 @@ class TeamMembershipHardeningTest extends TestCase
             'key' => 'member-manager', 'name' => 'Member manager', 'level' => 250,
             'abilities' => ['space.view', 'space.members.view', 'space.members.manage'],
         ]);
+        app(RoleService::class)->createCustomSpaceRole($team, [
+            'key' => 'read-only-helper', 'name' => 'Read-only helper', 'level' => 50,
+            'abilities' => ['space.view'],
+        ]);
         $this->assignSpaceRole($space, $manager, 'member-manager');
         $this->assignSpaceRole($space, $colleague, 'viewer');
 
+        // Cannot promote themselves to a system role with abilities they lack.
         $this->actingAs($manager)
             ->patchJson(route('mgmt.spaces.members.update', [$space, $manager]), ['role' => 'admin'])
             ->assertUnprocessable()
             ->assertJsonValidationErrors('role');
         $this->assertSpaceRole($space, $manager, 'member-manager');
 
-        // Assigning a system role below their level to someone else still works.
+        // Cannot bypass the restriction by granting another account a system role with unheld abilities.
+        $this->patchJson(route('mgmt.spaces.members.update', [$space, $colleague]), ['role' => 'admin'])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('role');
         $this->patchJson(route('mgmt.spaces.members.update', [$space, $colleague]), ['role' => 'editor'])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('role');
+        $this->assertSpaceRole($space, $colleague, 'viewer');
+
+        // Assigning a role whose abilities are a subset of their own still works.
+        $this->patchJson(route('mgmt.spaces.members.update', [$space, $colleague]), ['role' => 'read-only-helper'])
             ->assertNoContent();
     }
 

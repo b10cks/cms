@@ -43,7 +43,7 @@ class IconifyController
      * function of numbers. Anything else could close the attribute or the
      * url() it is written into.
      */
-    private const COLOR_PATTERN = '/^(?:#[0-9a-f]{3,8}|[a-z]{3,32}|(?:rgb|rgba|hsl|hsla)\([0-9.,% \/a-z]{1,48}\))$/i';
+    private const COLOR_PATTERN = '/^(?:#[0-9a-f]{3,8}|[a-z]{3,32}|(?:rgb|rgba|hsl|hsla)\([0-9.,% \/a-z]{1,48}\))$/iD';
 
     // -------------------------------------------------------------------------
     // JSON / metadata endpoints
@@ -117,12 +117,17 @@ class IconifyController
         $query = Icon::query();
         if ($term !== '') {
             // The term is matched as text: `%` and `_` are not wildcards.
-            $like = '%'.addcslashes(Str::limit($term, 100, ''), '\\%_').'%';
+            // Explicit ESCAPE '!' works identically on SQLite and MySQL/MariaDB.
+            $like = '%'.str_replace(['!', '%', '_'], ['!!', '!%', '!_'], Str::limit($term, 100, '')).'%';
             $query->where(function ($builder) use ($term, $like) {
+                $grammar = $builder->getGrammar();
                 // `key` is an ASCII column; MySQL errors (3988) on a non-ASCII term.
-                $builder->when(Str::isAscii($term), fn ($q) => $q->orWhere('key', 'LIKE', $like))
-                    ->orWhere('name', 'LIKE', $like)
-                    ->orWhere('description', 'LIKE', $like);
+                $builder->when(
+                    Str::isAscii($term),
+                    fn ($q) => $q->orWhereRaw($grammar->wrap('key')." LIKE ? ESCAPE '!'", [$like]),
+                )
+                    ->orWhereRaw($grammar->wrap('name')." LIKE ? ESCAPE '!'", [$like])
+                    ->orWhereRaw($grammar->wrap('description')." LIKE ? ESCAPE '!'", [$like]);
             });
         }
 

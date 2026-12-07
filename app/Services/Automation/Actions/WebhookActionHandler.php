@@ -60,7 +60,7 @@ class WebhookActionHandler extends BaseActionHandler
                 ]);
 
             if (! $response->successful()) {
-                $body = mb_strimwidth($response->body(), 0, self::MAX_ERROR_BODY_LENGTH, '…');
+                $body = mb_strimwidth($redactor->redact($response->body()), 0, self::MAX_ERROR_BODY_LENGTH, '…');
 
                 throw new \RuntimeException("Webhook request failed with status {$response->status()}: {$body}");
             }

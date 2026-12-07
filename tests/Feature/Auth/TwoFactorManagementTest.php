@@ -110,6 +110,31 @@ class TwoFactorManagementTest extends TestCase
     }
 
     #[Test]
+    public function two_factor_grace_period_does_not_bypass_strict_step_up_routes(): void
+    {
+        $user = $this->userWithTwoFactor();
+        $user->forceFill(['is_root' => true])->save();
+
+        // Populate the session grace period as if the user recently verified 2FA.
+        $this->actingAs($user)
+            ->postJson(route('auth.2fa.verify'), ['code' => $this->currentCode($user)])
+            ->assertOk();
+
+        foreach (['auth.2fa.disable', 'auth.2fa.backup-codes.regenerate'] as $route) {
+            $this->actingAs($user)
+                ->withHeader('x-password-confirmation', self::PASSWORD)
+                ->postJson(route($route))
+                ->assertStatus(423)
+                ->assertJsonPath('error_code', 'TOTP_VERIFICATION_REQUIRED');
+        }
+
+        $this->actingAs($user)
+            ->postJson(route('mgmt.root.elevation.store'), ['reason' => 'Inspect tenant'])
+            ->assertStatus(423)
+            ->assertJsonPath('error_code', 'TOTP_VERIFICATION_REQUIRED');
+    }
+
+    #[Test]
     public function disabling_two_factor_succeeds_with_the_password_and_a_current_code(): void
     {
         $user = $this->userWithTwoFactor();

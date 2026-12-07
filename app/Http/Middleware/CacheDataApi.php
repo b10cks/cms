@@ -21,7 +21,7 @@ class CacheDataApi
         // Draft and version responses depend on the preview rights of the
         // token, and a cached error would outlive its cause, so neither may
         // sit in the CDN where the next request with the same URL gets it.
-        if ($request->query('vid', 'published') !== 'published' || $response->getStatusCode() >= 400) {
+        if ($request->input('vid', 'published') !== 'published' || $response->getStatusCode() >= 400) {
             $response->headers->set('cache-control', self::UNCACHEABLE);
             $response->headers->remove('cache-tag');
 

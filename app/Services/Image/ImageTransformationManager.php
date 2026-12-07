@@ -430,6 +430,20 @@ class ImageTransformationManager extends Manager
         }
 
         $maxBytes = (int) $this->config->get('ilum.max_source_bytes', 512_000_000);
+
+        if ($maxBytes > 0) {
+            try {
+                if ($disk->size($fullPath) > $maxBytes) {
+                    @unlink($tempPath);
+                    throw ImageSourceTooLargeException::bytes($maxBytes);
+                }
+            } catch (ImageSourceTooLargeException $e) {
+                throw $e;
+            } catch (\Throwable) {
+                // Fall back to the streaming byte cap when size metadata is unavailable.
+            }
+        }
+
         $sourceStream = $disk->readStream($fullPath);
         $tempStream = $sourceStream ? fopen($tempPath, 'wb') : false;
 

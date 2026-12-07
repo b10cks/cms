@@ -4,6 +4,7 @@ namespace App\Services\Automation\Actions;
 
 use App\Mail\Automation\AutomationMessage;
 use App\Services\Automation\Enums\ActionType;
+use App\Services\Automation\SecretRedactor;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\RateLimiter;
 
@@ -69,12 +70,14 @@ class EmailActionHandler extends BaseActionHandler
             return true;
 
         } catch (\Exception $e) {
+            $redactor = SecretRedactor::fromContext($context);
+            $error = $redactor->redact($e->getMessage());
             \Log::error('Email action failed', [
                 'to' => $to,
-                'subject' => $subject,
-                'error' => $e->getMessage(),
+                'subject' => $redactor->redact($subject),
+                'error' => $error,
             ]);
-            throw $e;
+            throw new \RuntimeException($error);
         }
     }
 

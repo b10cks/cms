@@ -436,14 +436,16 @@ class AuthorizationService
             ->keyBy('id');
 
         $ids = [];
+        $visited = [];
         $current = $teamId;
 
-        while ($current !== null && $teamsById->has($current)) {
+        while ($current !== null && ! isset($visited[$current]) && $teamsById->has($current)) {
+            $visited[$current] = true;
             $ids[] = $current;
             $current = $teamsById->get($current)->parent_id;
         }
 
-        return array_values(array_unique($ids));
+        return $ids;
     }
 
     private function collectDescendantTeamIds(string $teamId, Collection $childrenByParent): array

@@ -161,7 +161,7 @@ php artisan queue:restart
 
 For the webhost package: extract the new archive over the old tree (keep your `.env` and `storage/`), then run `php artisan b10cks:upgrade`. Re-arming the HTTP installer is **not** needed — migrations are the only upgrade step.
 
-Packages up to v2026.11.10 shipped a `public/storage` link to `storage/app/private`, and `b10cks:setup` recreated it. Nothing reads through it, and it serves the private default disk as static files. Delete `public/storage` on an existing install.
+Packages before this release shipped a `public/storage` link to `storage/app/private`, and `b10cks:setup` recreated it. Nothing reads through it, and it serves the private default disk as static files. Delete `public/storage` on an existing install.
 
 ::: warning Migrate space databases too, not just the management one
 `php artisan migrate` alone is **not** enough on any of these paths. It updates the management database, while each space carries its own schema — one database per space on the standard profile, prefixed tables or a SQLite file per space on the shared profile. `b10cks:upgrade` runs both, applying space migrations only where they are actually pending. If you have previously upgraded with `migrate` alone, run `php artisan b10cks:upgrade --force` once to catch the spaces up.

@@ -255,7 +255,6 @@ const handleConfirmRegenerate = (withPasskey = false) => {
           name="disable-code"
           v-model="disableCode"
           autocomplete="one-time-code"
-          inputmode="numeric"
           :label="$t('labels.twoFactor.codeLabel')"
           :placeholder="$t('labels.twoFactor.codePlaceholder')"
         />
@@ -311,7 +310,6 @@ const handleConfirmRegenerate = (withPasskey = false) => {
           name="regenerate-code"
           v-model="regenerateCode"
           autocomplete="one-time-code"
-          inputmode="numeric"
           :label="$t('labels.twoFactor.codeLabel')"
           :placeholder="$t('labels.twoFactor.codePlaceholder')"
         />

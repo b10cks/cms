@@ -4,14 +4,14 @@ namespace App\Services\Content;
 
 class ContentFieldSelector
 {
-    /**
-     * Parse a comma-separated path string into a validated list of dot-notation paths.
-     * Each segment must match [a-zA-Z0-9_]; invalid paths are silently dropped.
-     */
     /** How many paths one `take` or `except` may name. */
     public const int MAX_PATHS = 50;
 
-    /** Anything but a string, an array from `?take[]=` included, selects nothing. */
+    /**
+     * Parse a comma-separated path string into a validated list of dot-notation paths.
+     * Each segment must match [a-zA-Z0-9_]; invalid paths are silently dropped.
+     * Anything but a string, an array from `?take[]=` included, selects nothing.
+     */
     public static function parsePaths(mixed $param): array
     {
         if (! \is_string($param)) {

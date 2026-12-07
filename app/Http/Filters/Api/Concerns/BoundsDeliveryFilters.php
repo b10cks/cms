@@ -38,19 +38,48 @@ trait BoundsDeliveryFilters
         parent::applyDynamicFilter($column, $value, $valueTransformer);
     }
 
+    /** Escape character shared across MySQL, MariaDB, PostgreSQL and SQLite. */
+    protected const string LIKE_ESCAPE_CHAR = '!';
+
     protected function applyOperator(string $column, string $operator, $value, ?callable $valueTransformer = null, $query = null): void
     {
-        if (\in_array($operator, ['like', '!like', '^like', 'like$'], true) && \is_string($value)) {
-            $value = $this->escapeLike($value);
+        if (\in_array($operator, ['like', '!like', '^like', 'like$'], true)) {
+            $target = $query ?? $this->builder;
+            $transformed = $valueTransformer ? $valueTransformer($value) : $value;
+            $escaped = \is_string($transformed) ? $this->escapeLike($transformed) : (string) $transformed;
+            $pattern = match ($operator) {
+                '^like' => $escaped.'%',
+                'like$' => '%'.$escaped,
+                default => '%'.$escaped.'%',
+            };
+            $sqlOp = $operator === '!like' ? 'NOT LIKE' : 'LIKE';
+
+            $this->whereLike($target, $column, $pattern, $sqlOp);
+
+            return;
         }
 
         parent::applyOperator($column, $operator, $value, $valueTransformer, $query);
     }
 
-    /** `%`, `_` and `\` match themselves instead of acting as wildcards. */
+    /**
+     * `%`, `_` and `!` match themselves instead of acting as wildcards. Using
+     * `!` with an explicit `ESCAPE '!'` clause works identically on SQLite
+     * (which has no default LIKE escape) and MySQL/MariaDB.
+     */
     protected function escapeLike(string $value): string
     {
-        return addcslashes($value, '\\%_');
+        return str_replace(
+            [self::LIKE_ESCAPE_CHAR, '%', '_'],
+            [self::LIKE_ESCAPE_CHAR.self::LIKE_ESCAPE_CHAR, self::LIKE_ESCAPE_CHAR.'%', self::LIKE_ESCAPE_CHAR.'_'],
+            $value,
+        );
+    }
+
+    protected function whereLike($query, string $column, string $pattern, string $operator = 'LIKE', string $boolean = 'and'): void
+    {
+        $wrapped = $query->getGrammar()->wrap($column);
+        $query->whereRaw("{$wrapped} {$operator} ? ESCAPE '".self::LIKE_ESCAPE_CHAR."'", [$pattern], $boolean);
     }
 
     /** @param  array<mixed>  $values */

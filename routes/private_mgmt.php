@@ -227,7 +227,7 @@ Route::group(['prefix' => 'root/elevation', 'middleware' => ['not-impersonating'
     // Elevation unlocks every write on the instance, so a session alone is
     // not enough: a TOTP code, or the password without a second factor.
     Route::post('/', [RootElevationController::class, 'store'])
-        ->middleware(['throttle:crucial', 'root', '2fa'])
+        ->middleware(['throttle:crucial', 'root', '2fa:strict'])
         ->name('root.elevation.store');
     Route::delete('/', [RootElevationController::class, 'destroy'])->name('root.elevation.destroy');
 });
