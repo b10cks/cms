@@ -11,9 +11,22 @@ class CacheDataApi
     /** An upper bound in seconds that holds whatever TTL the controller sets. */
     public const string MAX_TTL_ATTRIBUTE = 'api.cache.max_ttl';
 
+    /** What a shared cache must never keep: drafts, old versions and errors. */
+    public const string UNCACHEABLE = 'private, no-store';
+
     public function handle($request, \Closure $next, $maxAge = 3600, $serverMaxAge = 86400, $staleWhileRevalidate = 60)
     {
         $response = $next($request);
+
+        // Draft and version responses depend on the preview rights of the
+        // token, and a cached error would outlive its cause, so neither may
+        // sit in the CDN where the next request with the same URL gets it.
+        if ($request->query('vid', 'published') !== 'published' || $response->getStatusCode() >= 400) {
+            $response->headers->set('cache-control', self::UNCACHEABLE);
+            $response->headers->remove('cache-tag');
+
+            return $response;
+        }
 
         $ttl = $request->attributes->get(self::TTL_ATTRIBUTE);
         if (\is_int($ttl)) {
@@ -27,9 +40,16 @@ class CacheDataApi
             $serverMaxAge = min((int) $serverMaxAge, $maxTtl);
         }
 
+        // A response that must not be reused must not be served stale either.
+        $staleIfError = 86400;
+        if ((int) $maxAge === 0 || (int) $serverMaxAge === 0) {
+            $staleWhileRevalidate = 0;
+            $staleIfError = 0;
+        }
+
         $response->header(
             'cache-control',
-            "public, max-age=$maxAge, s-maxage=$serverMaxAge, stale-while-revalidate=$staleWhileRevalidate, stale-if-error=86400"
+            "public, max-age=$maxAge, s-maxage=$serverMaxAge, stale-while-revalidate=$staleWhileRevalidate, stale-if-error=$staleIfError"
         );
 
         $tags = $request->attributes->get(self::TAGS_ATTRIBUTE);
