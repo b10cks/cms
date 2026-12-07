@@ -248,8 +248,15 @@ Route::group(['prefix' => 'provider', 'middleware' => ['root', 'not-impersonatin
 });
 Route::get('provider/stats', ProviderStatsController::class)->name('provider.stats');
 Route::get('provider/metrics', ProviderMetricsController::class)->name('provider.metrics');
+// Every user reads the operator's notes; writing them needs an elevated root
+// in their own session (the form requests check the elevation).
 Route::apiResource('provider/notes', ProviderNoteController::class)
+    ->only(['index', 'show'])
     ->parameters(['notes' => 'providerNote']);
+Route::apiResource('provider/notes', ProviderNoteController::class)
+    ->only(['store', 'update', 'destroy'])
+    ->parameters(['notes' => 'providerNote'])
+    ->middleware(['root', 'not-impersonating']);
 
 Route::group(['prefix' => 'ai'], function () {
     Route::get('available-models', AvailableModelsController::class)

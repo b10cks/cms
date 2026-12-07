@@ -8,7 +8,7 @@ class UpdateProviderNoteRequest extends FormRequest
 {
     public function authorize(): bool
     {
-        return (bool) $this->user()?->is_root;
+        return (bool) $this->user()?->isElevatedRoot();
     }
 
     public function rules(): array

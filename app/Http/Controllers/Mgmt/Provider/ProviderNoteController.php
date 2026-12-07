@@ -17,7 +17,7 @@ class ProviderNoteController extends Controller
     {
         // Deliberately readable by every authenticated user: these are the
         // operator's announcements, rendered in the sidebar for everyone.
-        // Writing them stays root-only, gated in the form requests.
+        // Writing them needs an elevated root, gated in the form requests.
         $notes = ProviderNote::query()
             ->orderByDesc('is_pinned')
             ->latest('updated_at')
@@ -43,7 +43,7 @@ class ProviderNoteController extends Controller
 
     public function destroy(ProviderNote $providerNote): Response
     {
-        abort_unless((bool) auth()->user()?->is_root, 403);
+        abort_unless((bool) auth()->user()?->isElevatedRoot(), 403);
 
         $providerNote->delete();
 
