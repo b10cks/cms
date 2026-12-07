@@ -57,6 +57,24 @@ class SocialLoginLinkingTest extends TestCase
         $this->assertSame($user->id, Auth::guard('web')->id());
     }
 
+    #[Test]
+    public function a_suspended_account_is_neither_signed_in_nor_linked(): void
+    {
+        $user = User::factory()->create([
+            'email' => 'person@corp.test',
+            'email_verified_at' => now(),
+            'suspended_at' => now(),
+        ]);
+
+        $this->fakeGoogleUser('person@corp.test');
+
+        $this->get(route('auth.social.callback', ['provider' => 'google']))
+            ->assertRedirectContains('social_error=1');
+
+        $this->assertFalse(Auth::guard('web')->check());
+        $this->assertDatabaseMissing('user_social_links', ['user_id' => $user->id]);
+    }
+
     /**
      * An account created just-in-time by some team's SAML provider is marked
      * verified on the strength of that team's own assertion, so it is not

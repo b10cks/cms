@@ -3,6 +3,7 @@
 namespace App\Services\Auth;
 
 use App\Actions\User\CreateUser;
+use App\Exceptions\AccountSuspendedException;
 use App\Enums\MembershipSource;
 use App\Models\Management\TeamSamlProvider;
 use App\Models\Management\UserSamlIdentity;
@@ -153,6 +154,12 @@ class SamlLoginService
                         ->whereKey($provider->team_id)
                         ->whereIn('team_user.source', MembershipSource::samlTrusted()))
                     ->first();
+            }
+
+            // Checked before the team role or the identity is written: a
+            // suspended account gets nothing out of its IdP either.
+            if ($user?->isSuspended()) {
+                throw new AccountSuspendedException;
             }
 
             if (! $user) {

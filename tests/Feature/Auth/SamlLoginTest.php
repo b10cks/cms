@@ -3,6 +3,7 @@
 namespace Tests\Feature\Auth;
 
 use App\Enums\MembershipSource;
+use App\Exceptions\AccountSuspendedException;
 use App\Models\Management\Team;
 use App\Models\Management\TeamSamlProvider;
 use App\Models\User;
@@ -102,6 +103,24 @@ class SamlLoginTest extends TestCase
         );
 
         $this->assertTrue($user->is($member));
+    }
+
+    #[Test]
+    public function a_suspended_member_gets_no_role_or_identity_from_the_idp(): void
+    {
+        $owner = User::factory()->create();
+        $member = User::factory()->create(['email' => 'member@corp.test', 'suspended_at' => now()]);
+        $team = app(TeamService::class)->createTeam(['name' => 'Corp'], $owner);
+        app(\App\Services\Auth\MembershipService::class)
+            ->assignTeamRole($team, $member, 'member', MembershipSource::Invite);
+
+        try {
+            app(SamlLoginService::class)->completeLogin($this->provider($team), $this->assertion('member@corp.test'), 'request-1');
+            $this->fail('A suspended account signed in.');
+        } catch (AccountSuspendedException) {
+        }
+
+        $this->assertDatabaseMissing('user_saml_identities', ['user_id' => $member->id]);
     }
 
     #[Test]

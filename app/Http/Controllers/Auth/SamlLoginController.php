@@ -37,9 +37,16 @@ class SamlLoginController extends AuthController
     public function acs(Request $request, Team $team): RedirectResponse
     {
         $provider = $this->enabledProvider($team);
-        $_POST['SAMLResponse'] = $request->input('SAMLResponse');
-        $_POST['RelayState'] = $request->input('RelayState');
 
+        return $this->withSuperglobals(
+            post: ['SAMLResponse' => $request->input('SAMLResponse'), 'RelayState' => $request->input('RelayState')],
+            get: [],
+            callback: fn (): RedirectResponse => $this->consumeResponse($request, $team, $provider),
+        );
+    }
+
+    private function consumeResponse(Request $request, Team $team, TeamSamlProvider $provider): RedirectResponse
+    {
         $returnTo = $this->safeReturnPath($request->session()->pull(self::RETURN_TO.$provider->id));
         $requestId = $request->session()->pull(self::REQUEST_ID.$provider->id);
 
@@ -96,12 +103,21 @@ class SamlLoginController extends AuthController
     {
         $provider = $this->enabledProvider($team);
 
-        $_GET['SAMLRequest'] = $request->query('SAMLRequest');
-        $_GET['SAMLResponse'] = $request->query('SAMLResponse');
-        $_GET['RelayState'] = $request->query('RelayState');
-        $_GET['SigAlg'] = $request->query('SigAlg');
-        $_GET['Signature'] = $request->query('Signature');
+        return $this->withSuperglobals(
+            post: [],
+            get: [
+                'SAMLRequest' => $request->query('SAMLRequest'),
+                'SAMLResponse' => $request->query('SAMLResponse'),
+                'RelayState' => $request->query('RelayState'),
+                'SigAlg' => $request->query('SigAlg'),
+                'Signature' => $request->query('Signature'),
+            ],
+            callback: fn (): RedirectResponse => $this->processLogout($request, $team, $provider),
+        );
+    }
 
+    private function processLogout(Request $request, Team $team, TeamSamlProvider $provider): RedirectResponse
+    {
         // The library checks a signature only when one is sent, unless the
         // provider demands signed messages. Without this an unsigned request
         // naming the IdP would end the session of whoever opens the link.
@@ -151,6 +167,24 @@ class SamlLoginController extends AuthController
         return response($metadata, 200, ['Content-Type' => 'application/samlmetadata+xml']);
     }
 
+    /**
+     * OneLogin reads the SAML message from the superglobals. Octane keeps
+     * those between requests in a worker, so they hold it for this call only.
+     */
+    private function withSuperglobals(array $post, array $get, \Closure $callback): RedirectResponse
+    {
+        [$previousPost, $previousGet] = [$_POST, $_GET];
+        $_POST = [...$_POST, ...$post];
+        $_GET = [...$_GET, ...$get];
+
+        try {
+            return $callback();
+        } finally {
+            $_POST = $previousPost;
+            $_GET = $previousGet;
+        }
+    }
+
     private function enabledProvider(Team $team): TeamSamlProvider
     {
         /** @var TeamSamlProvider $provider */
@@ -159,19 +193,6 @@ class SamlLoginController extends AuthController
             ->firstOrFail();
 
         return $provider;
-    }
-
-    private function safeReturnPath(mixed $returnPath): string
-    {
-        if (! is_string($returnPath) || $returnPath === '' || ! str_starts_with($returnPath, '/')) {
-            return '/';
-        }
-
-        if (str_starts_with($returnPath, '//')) {
-            return '/';
-        }
-
-        return $returnPath;
     }
 
     private function loginPath(array $query): string

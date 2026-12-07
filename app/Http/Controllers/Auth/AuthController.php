@@ -18,6 +18,18 @@ abstract class AuthController extends Controller
      */
     protected const string PENDING_2FA_USER_ID = 'auth.social.pending_2fa_user_id';
 
+    /**
+     * A same-origin path to land on after an external login, or `/`. Browsers
+     * read a backslash as a slash and drop tabs and newlines from URLs, so a
+     * path with either could still lead to another host.
+     */
+    protected function safeReturnPath(mixed $returnPath): string
+    {
+        return is_string($returnPath) && preg_match('~^/(?![/\\\\])[^\\\\\x00-\x1F\x7F]*$~D', $returnPath)
+            ? $returnPath
+            : '/';
+    }
+
     protected function updateUserLogin(User $user): void
     {
         $user->forceFill([
