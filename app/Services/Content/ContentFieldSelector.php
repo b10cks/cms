@@ -8,12 +8,20 @@ class ContentFieldSelector
      * Parse a comma-separated path string into a validated list of dot-notation paths.
      * Each segment must match [a-zA-Z0-9_]; invalid paths are silently dropped.
      */
-    public static function parsePaths(string $param): array
+    /** How many paths one `take` or `except` may name. */
+    public const int MAX_PATHS = 50;
+
+    /** Anything but a string, an array from `?take[]=` included, selects nothing. */
+    public static function parsePaths(mixed $param): array
     {
-        return array_values(array_filter(
-            array_map('trim', explode(',', $param)),
+        if (! \is_string($param)) {
+            return [];
+        }
+
+        return \array_slice(array_values(array_filter(
+            array_map('trim', explode(',', $param, self::MAX_PATHS * 2)),
             fn (string $path) => self::isValidPath($path),
-        ));
+        )), 0, self::MAX_PATHS);
     }
 
     public static function isValidPath(string $path): bool

@@ -2,10 +2,13 @@
 
 namespace App\Http\Filters\Api;
 
+use App\Http\Filters\Api\Concerns\BoundsDeliveryFilters;
 use CodersCantina\Filter\AdvancedFilter;
 
 class RedirectFilter extends AdvancedFilter
 {
+    use BoundsDeliveryFilters;
+
     protected array $sortableColumns = ['source', 'target', 'status_code'];
 
     public function source($value): void
@@ -25,9 +28,16 @@ class RedirectFilter extends AdvancedFilter
 
     public function q($value): void
     {
-        $this->builder->where(function ($query) use ($value) {
-            $query->where('source', 'LIKE', "%{$value}%")
-                ->orWhere('target', 'LIKE', "%{$value}%");
+        if (! is_string($value)) {
+            $this->builder->whereRaw('1 = 0');
+
+            return;
+        }
+
+        $like = '%'.$this->escapeLike($value).'%';
+        $this->builder->where(function ($query) use ($like) {
+            $query->where('source', 'LIKE', $like)
+                ->orWhere('target', 'LIKE', $like);
         });
     }
 }

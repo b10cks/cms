@@ -98,6 +98,18 @@ class TokenAbilityEnforcementTest extends TestCase
     }
 
     #[Test]
+    public function search_rejects_deep_pages_and_version_ids(): void
+    {
+        $token = $this->createToken(['*:read', '*:preview']);
+
+        $this->getJson($this->url('api.contents.search', $token, ['q' => 'home', 'offset' => 9990, 'limit' => 20]))
+            ->assertUnprocessable();
+        $this->getJson($this->url('api.contents.search', $token, ['q' => 'home', 'vid' => (string) Str::ulid()]))
+            ->assertUnprocessable();
+        $this->getJson($this->url('api.contents.search', $token, ['q' => 'home', 'vid' => 'draft']))->assertOk();
+    }
+
+    #[Test]
     public function search_and_sitemap_share_the_contents_grant(): void
     {
         $token = $this->createToken(['contents:read']);

@@ -2,28 +2,37 @@
 
 namespace App\Http\Filters\Api;
 
+use App\Http\Filters\Api\Concerns\BoundsDeliveryFilters;
 use CodersCantina\Filter\AdvancedFilter;
 use Illuminate\Support\Str;
 
 class BlockFilter extends AdvancedFilter
 {
+    use BoundsDeliveryFilters;
+
     protected array $sortableColumns = ['name', 'slug', 'is_nestable', 'is_root', 'created_at', 'updated_at'];
 
     public function name($value)
     {
-        $this->builder->where('name', 'LIKE', "%{$value}%");
-    }
-
-    public function slug($value)
-    {
-        // `slug` is an ASCII column; MySQL errors (3988) on non-ASCII input instead of matching nothing.
-        if (is_string($value) && ! Str::isAscii($value)) {
+        if (! is_string($value)) {
             $this->builder->whereRaw('1 = 0');
 
             return;
         }
 
-        $this->builder->where('slug', 'LIKE', "%{$value}%");
+        $this->builder->where('name', 'LIKE', '%'.$this->escapeLike($value).'%');
+    }
+
+    public function slug($value)
+    {
+        // `slug` is an ASCII column; MySQL errors (3988) on non-ASCII input instead of matching nothing.
+        if (! is_string($value) || ! Str::isAscii($value)) {
+            $this->builder->whereRaw('1 = 0');
+
+            return;
+        }
+
+        $this->builder->where('slug', 'LIKE', '%'.$this->escapeLike($value).'%');
     }
 
     public function folder_id($value)
@@ -44,6 +53,7 @@ class BlockFilter extends AdvancedFilter
     public function tags($value)
     {
         if (is_array($value)) {
+            $this->abortOnLongList($value);
             $this->builder->whereJsonContains('tags', $value);
         } else {
             $this->builder->whereJsonContains('tags', [$value]);
