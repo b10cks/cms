@@ -161,6 +161,11 @@ class ImpersonationTest extends TestCase
         // A social login linked now would outlive the impersonation.
         $this->get(route('auth.social.link.redirect', 'github'))->assertForbidden();
         $this->get(route('auth.social.link.callback', 'github'))->assertForbidden();
+        // Nor may the operator cut the user off from their own sign-in or tokens.
+        $token = $target->createToken('ci')->accessToken;
+        $this->deleteJson(route('mgmt.users.me.tokens.destroy', $token->id))->assertForbidden();
+        $this->deleteJson(route('mgmt.users.me.social-links.destroy', 'github'))->assertForbidden();
+        $this->assertModelExists($token);
 
         $this->deleteJson(route('auth.impersonate.destroy'))->assertNoContent();
 

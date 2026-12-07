@@ -152,7 +152,7 @@ Route::group(['prefix' => 'users'], function () {
             ->middleware(['throttle:crucial', 'not-impersonating', '2fa'])
             ->name('users.me.social-links.start');
         Route::delete('/social-links/{provider}', [UserSocialLinkController::class, 'destroy'])
-            ->middleware(['throttle:crucial'])
+            ->middleware(['throttle:crucial', 'not-impersonating'])
             ->name('users.me.social-links.destroy');
 
         // A passkey is a credential that signs in without password or TOTP,
@@ -194,6 +194,7 @@ Route::group(['prefix' => 'users'], function () {
             ->middleware(['throttle:crucial', 'not-impersonating', '2fa'])
             ->name('users.me.tokens.store');
         Route::delete('/tokens/{token}', [UserTokenController::class, 'destroy'])
+            ->middleware(['not-impersonating'])
             ->name('users.me.tokens.destroy');
 
         Route::get('/invites', [UserInviteController::class, 'index'])->name('users.me.invites.index');
