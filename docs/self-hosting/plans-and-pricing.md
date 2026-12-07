@@ -1,30 +1,38 @@
 ---
-description: "Operate billing on your own instance: LemonSqueezy setup, the public plan lineup, custom agency plans, and per-space quota overrides."
+description: "Operate billing on your own instance: Stripe setup, the public plan lineup, custom agency plans, and per-space quota overrides."
 ---
 
 # Plans & pricing
 
-Billing is **optional**. On a single-team instance you can skip this page entirely — with `B10CKS_EDITION=self-hosted`, `php artisan b10cks:setup` seeds one unlimited free plan (`plans:setup --self-hosted`), every space gets a subscription on it automatically, and nothing is metered or gated. Configure LemonSqueezy only when you run b10cks as a platform: for clients, for an agency, or as a product.
+Billing is **optional**. On a single-team instance you can skip this page entirely — with `B10CKS_EDITION=self-hosted`, `php artisan b10cks:setup` seeds one unlimited free plan (`plans:setup --self-hosted`), every space gets a subscription on it automatically, and nothing is metered or gated. Configure Stripe only when you run b10cks as a platform: for clients, for an agency, or as a product.
 
 How plans, quotas, and the subscription lifecycle *behave* for the people using a space is described in the user guide under [Subscription & Billing](../ui/subscription.md). This page covers the operator side: setting billing up and shaping the plan lineup.
 
-## LemonSqueezy setup
+## Stripe setup
 
-Payments are handled by [LemonSqueezy](https://www.lemonsqueezy.com/). Connect your store:
+Payments run on [Stripe Managed Payments](https://docs.stripe.com/payments/managed-payments/how-it-works): Stripe, through Link, is the merchant of record. It collects and remits sales tax and VAT, handles disputes and refunds, and sends receipts. Your customers manage their orders on link.com or in the Stripe Customer Portal.
 
-```bash
-LEMONSQUEEZY_API_KEY=…
-LEMONSQUEEZY_STORE_ID=…
-LEMONSQUEEZY_WEBHOOK_SECRET=…
-```
+1. Turn on Managed Payments under **Settings → Managed Payments** in the Stripe Dashboard.
+2. Create one product per paid plan with an eligible tax code, for example `txcd_10103001` (SaaS, business use), and a recurring price per billing interval. b10cks shows plan prices without VAT, so leave the prices tax-exclusive.
+3. Activate the Customer Portal under **Settings → Billing → Customer portal**. **Manage billing** opens it.
+4. Connect your account:
 
-Then point a LemonSqueezy webhook at your instance:
+   ```bash
+   STRIPE_SECRET=sk_live_…
+   STRIPE_WEBHOOK_SECRET=whsec_…
+   ```
 
-```
-POST https://cms.example.com/webhooks/lemonsqueezy
-```
+5. Add a webhook endpoint at your instance:
 
-subscribed to the subscription events, signed with the webhook secret. As a safety net, the scheduler also runs an hourly `subscriptions:sync-lemonsqueezy` reconciliation, so a missed webhook heals itself — another reason the [cron scheduler](installation.md#processes) is mandatory in production.
+   ```
+   POST https://cms.example.com/webhooks/stripe
+   ```
+
+   with these events: `checkout.session.completed`, `checkout.session.expired`, `customer.subscription.created`, `customer.subscription.updated`, `customer.subscription.deleted`, `invoice.paid` and `invoice.payment_failed`. Its signing secret is `STRIPE_WEBHOOK_SECRET`.
+
+Checkout always runs on Stripe's hosted page. Elements and other embedded payment forms don't work with Managed Payments.
+
+The account may sell other products too: b10cks ignores events for subscriptions it didn't start. As a safety net, the scheduler runs an hourly `subscriptions:sync-stripe` reconciliation, so a missed webhook heals itself — another reason the [cron scheduler](installation.md#processes) is mandatory in production. It also ends checkouts that were never finished.
 
 ## The public plan lineup
 
@@ -33,13 +41,13 @@ The default public plans are bootstrapped with:
 ```bash
 php artisan plans:setup          # idempotent — creates missing plans, leaves existing ones alone
 php artisan plans:setup --list   # show the current lineup
-php artisan plans:setup --link   # interactively connect plans to LemonSqueezy product/variant IDs
+php artisan plans:setup --link   # interactively connect plans to their Stripe price IDs
 php artisan plans:setup --force  # overwrite with defaults
 ```
 
 A plan carries monthly **soft quotas** — `traffic` (delivery + asset egress, bytes/month), `storage` (asset footprint, bytes) and `aiCredit` (AI spend cap, USD/month). Nothing is hard-blocked when quotas are exceeded; users with billing visibility are notified at 80% and 100%. The one inherently enforced limit is `aiCredit`, which caps the space's AI key. API requests are never metered.
 
-Plans without a linked LemonSqueezy variant can't be purchased; a plan with price `0` needs no variant and activates directly (that's how the Free plan works). Plans may also carry a discounted `yearly_price` with its own yearly variant.
+Plans without a linked Stripe price can't be purchased; a plan with price `0` needs no price and activates directly (that's how the Free plan works). Plans may also carry a discounted `yearly_price` with its own yearly Stripe price. Switching plans changes the price of the running Stripe subscription: the prorated difference is charged at once, and the switch only applies once that payment succeeds.
 
 ## Custom plans
 
@@ -58,8 +66,8 @@ php artisan plans:custom create \
 Notes on the fields:
 
 - **Quotas** are a JSON object with the keys `traffic` (bytes/month), `storage` (bytes), and `aiCredit` (USD spend cap/month). Omitted keys are unlimited; `--quotas` omitted entirely means an unlimited plan.
-- **Pricing** is display-only until the plan is linked to LemonSqueezy. For a paid custom plan, create a product/variant in LemonSqueezy first and pass `--product-id` and `--variant-id` (plus `--yearly-variant-id` if a yearly option should exist). Without a variant, checkout reports the plan as not purchasable.
-- A plan created with price `0` and no variant becomes a **free custom plan** — useful for sponsored spaces.
+- **Pricing** is display-only until the plan is linked to Stripe. For a paid custom plan, create a product and price in Stripe first (see [Stripe setup](#stripe-setup)) and pass `--price-id` (plus `--yearly-price-id` if a yearly option should exist). Without a price, checkout reports the plan as not purchasable.
+- A plan created with price `0` and no price ID becomes a **free custom plan** — useful for sponsored spaces.
 - Custom plans are always created non-public (`is_public = false`) and sort after the public plans.
 
 ### Granting it to a space

@@ -21176,8 +21176,8 @@
         },
         "/mgmt/v1/spaces/{space}/subscriptions/checkout": {
             "post": {
-                "summary": "Initiate a checkout for a plan",
-                "description": "Initiate a checkout for a plan. Returns a checkout URL for paid plans.",
+                "summary": "Buy or switch to a plan",
+                "description": "Buy or switch to a plan. A paid space changes the price of its Stripe\nsubscription; otherwise this returns a checkout URL.",
                 "tags": [
                     "Subscriptions"
                 ],
@@ -21310,6 +21310,38 @@
                     "Subscriptions"
                 ],
                 "operationId": "post_spaces_by_space_subscriptions_resume",
+                "parameters": [
+                    {
+                        "name": "space",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        },
+                        "description": "The space identifier"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Successful response"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/mgmt/v1/spaces/{space}/subscriptions/portal": {
+            "post": {
+                "summary": "Open the Customer Portal of the space's billing account",
+                "description": "Open the Customer Portal of the space's billing account.\n\nReturns a link to Stripe's portal for payment method, billing address\nand invoices. Made per request because portal links expire.",
+                "tags": [
+                    "Subscriptions"
+                ],
+                "operationId": "post_spaces_by_space_subscriptions_portal",
                 "parameters": [
                     {
                         "name": "space",
@@ -21542,8 +21574,8 @@
         },
         "/mgmt/v1/spaces/{space}/invoices": {
             "get": {
-                "summary": "List the space's LemonSqueezy invoices (newest first)",
-                "description": "List the space's LemonSqueezy invoices (newest first). Returns an empty\ncollection for free spaces or when LemonSqueezy is unreachable \u2014 the\nbilling portal remains the source of truth.",
+                "summary": "List the space's Stripe invoices (newest first)",
+                "description": "List the space's Stripe invoices (newest first). Returns an empty\ncollection for free spaces or when Stripe is unreachable; the Customer\nPortal and the Link receipts remain the source of truth.",
                 "tags": [
                     "Invoices"
                 ],
@@ -31462,12 +31494,6 @@
                     "is_free": {
                         "type": "string"
                     },
-                    "variant_id": {
-                        "type": "string"
-                    },
-                    "product_id": {
-                        "type": "string"
-                    },
                     "quantity": {
                         "type": "string"
                     },
@@ -31477,8 +31503,8 @@
                     "quotas": {
                         "type": "string"
                     },
-                    "billing_portal_url": {
-                        "type": "string"
+                    "has_billing_account": {
+                        "nullable": true
                     },
                     "renews_at": {
                         "nullable": true
@@ -31547,6 +31573,9 @@
                     "id": {
                         "nullable": true
                     },
+                    "number": {
+                        "nullable": true
+                    },
                     "total": {
                         "nullable": true
                     },
@@ -31557,18 +31586,6 @@
                         "nullable": true
                     },
                     "status": {
-                        "nullable": true
-                    },
-                    "status_formatted": {
-                        "nullable": true
-                    },
-                    "refunded": {
-                        "nullable": true
-                    },
-                    "card_brand": {
-                        "nullable": true
-                    },
-                    "card_last_four": {
                         "nullable": true
                     },
                     "billing_reason": {

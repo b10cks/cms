@@ -12,7 +12,7 @@ All configuration happens through the standard Laravel `.env` file. This page co
 B10CKS_EDITION=self-hosted     # saas (default) | self-hosted
 ```
 
-`self-hosted` turns off the SaaS billing surface: the subscription UI and LemonSqueezy webhooks disappear, billing/metering cron jobs stop, `b10cks:setup` seeds a single unlimited plan, and outgoing mail drops the b10cks.com footer. It also changes two defaults: backups and asset packages are stored on local disk unless `AWS_TRANSFERS_BUCKET` is configured, and AI uses one shared key. A configured transfers bucket keeps S3 so existing backup and package downloads continue working after an upgrade. Set `TRANSFERS_DISK_DRIVER` or `AI_MODE` to override either. Individual features can be overridden with `B10CKS_FEATURE_BILLING` / `B10CKS_FEATURE_AI`.
+`self-hosted` turns off the SaaS billing surface: the subscription UI and Stripe webhooks disappear, billing/metering cron jobs stop, `b10cks:setup` seeds a single unlimited plan, and outgoing mail drops the b10cks.com footer. It also changes two defaults: backups and asset packages are stored on local disk unless `AWS_TRANSFERS_BUCKET` is configured, and AI uses one shared key. A configured transfers bucket keeps S3 so existing backup and package downloads continue working after an upgrade. Set `TRANSFERS_DISK_DRIVER` or `AI_MODE` to override either. Individual features can be overridden with `B10CKS_FEATURE_BILLING` / `B10CKS_FEATURE_AI`.
 
 ```bash
 # Optional mail-footer imprint (rendered when company is set)
@@ -329,4 +329,9 @@ Off by default: every delivery request writes an execution row and updates aggre
 
 ## Billing (optional)
 
-Plan-based subscriptions via LemonSqueezy for multi-tenant installations. Single-team installs can ignore this — spaces work without a subscription provider. See [Plans & pricing](plans-and-pricing.md).
+Plan-based subscriptions via Stripe Managed Payments for multi-tenant installations. Single-team installs can ignore this — spaces work without a subscription provider. See [Plans & pricing](plans-and-pricing.md).
+
+```bash
+STRIPE_SECRET=sk_live_…          # secret or restricted key of the Stripe account
+STRIPE_WEBHOOK_SECRET=whsec_…    # signing secret of the /webhooks/stripe endpoint
+```
