@@ -65,7 +65,7 @@ class SpaceAiSettingsTest extends TestCase
     }
 
     #[Test]
-    public function the_space_update_saves_classification_options_but_not_the_ai_switch(): void
+    public function the_space_update_saves_neither_classification_options_nor_the_ai_switch(): void
     {
         $this->patchJson("/mgmt/v1/spaces/{$this->space->id}", [
             'settings' => [
@@ -76,9 +76,10 @@ class SpaceAiSettingsTest extends TestCase
             ],
         ])->assertOk();
 
-        $ai = $this->space->fresh()->settings->ai;
+        // Classification spends provider money, so it is written through
+        // PATCH ai-settings (ai.manage) only.
+        $ai = $this->space->fresh()->settings->ai ?? [];
         $this->assertArrayNotHasKey('enabled', $ai);
-        $this->assertTrue($ai['asset_classification']['auto_on_upload']);
-        $this->assertSame(['alt'], $ai['asset_classification']['allowed_fields']);
+        $this->assertNotTrue($ai['asset_classification']['auto_on_upload'] ?? null);
     }
 }
