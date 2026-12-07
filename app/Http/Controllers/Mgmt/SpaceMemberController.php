@@ -74,7 +74,7 @@ class SpaceMemberController extends Controller
 
         $this->guard->ensureCanManageSpaceMember($request->user(), $space, $user);
         if ($request->role) {
-            $this->guard->ensureCanAssignSpaceRole($request->user(), $space, $request->role);
+            $this->guard->ensureCanAssignSpaceRole($request->user(), $space, $request->role, $user);
         }
 
         try {

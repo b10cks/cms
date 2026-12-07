@@ -82,9 +82,12 @@ class MembershipGuard
      * carry `space.delete`. So every ability of the role must also be one the
      * actor holds in the space, or one a system role at or below the actor's
      * level holds. The second part keeps a team owner able to assign Editor:
-     * they manage the space without holding its content abilities.
+     * they manage the space without holding its content abilities. It does
+     * not apply when the actor changes their own role: there the new role may
+     * only carry abilities the actor already has, or a member manager could
+     * promote themselves to any system role below their level.
      */
-    public function ensureCanAssignSpaceRole(User $actor, Space $space, Role|string $role): void
+    public function ensureCanAssignSpaceRole(User $actor, Space $space, Role|string $role, ?User $subject = null): void
     {
         $role = $role instanceof Role ? $role : $this->roleService->resolveSpaceRole($role, $space->team);
         $level = $this->effectiveSpaceLevel($actor, $space);
@@ -98,7 +101,8 @@ class MembershipGuard
         }
 
         $ceiling = $this->authorizationService->abilitiesForSpace($actor, $space);
-        foreach (config('authorization.roles.space', []) as $systemRole) {
+        $selfAssignment = $subject !== null && $subject->is($actor);
+        foreach ($selfAssignment ? [] : config('authorization.roles.space', []) as $systemRole) {
             if ($systemRole['level'] <= $level) {
                 $ceiling = [...$ceiling, ...$systemRole['abilities']];
             }

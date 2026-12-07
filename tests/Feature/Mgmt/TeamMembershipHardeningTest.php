@@ -143,6 +143,32 @@ class TeamMembershipHardeningTest extends TestCase
             ->assertNoContent();
     }
 
+    #[Test]
+    public function a_member_manager_cannot_promote_themselves(): void
+    {
+        $manager = User::factory()->create();
+        $colleague = User::factory()->create();
+        $team = Team::factory()->create();
+        $space = Space::factory()->create(['team_id' => $team->id]);
+
+        app(RoleService::class)->createCustomSpaceRole($team, [
+            'key' => 'member-manager', 'name' => 'Member manager', 'level' => 250,
+            'abilities' => ['space.view', 'space.members.view', 'space.members.manage'],
+        ]);
+        $this->assignSpaceRole($space, $manager, 'member-manager');
+        $this->assignSpaceRole($space, $colleague, 'viewer');
+
+        $this->actingAs($manager)
+            ->patchJson(route('mgmt.spaces.members.update', [$space, $manager]), ['role' => 'admin'])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('role');
+        $this->assertSpaceRole($space, $manager, 'member-manager');
+
+        // Assigning a system role below their level to someone else still works.
+        $this->patchJson(route('mgmt.spaces.members.update', [$space, $colleague]), ['role' => 'editor'])
+            ->assertNoContent();
+    }
+
     // ── Last-owner protection ─────────────────────────────────────────────
 
     #[Test]
