@@ -100,8 +100,8 @@ class SetupPlansCommand extends Command
                         '100,000 AI tokens / month',
                     ],
                 ],
-                'price' => '19.00',
-                'yearly_price' => '190.00',
+                'price' => '25.00',
+                'yearly_price' => '250.00',
                 'period' => 'month',
                 'quotas' => [
                     'traffic' => 50 * $GB,
@@ -144,8 +144,8 @@ class SetupPlansCommand extends Command
                         'Email support',
                     ],
                 ],
-                'price' => '49.00',
-                'yearly_price' => '490.00',
+                'price' => '75.00',
+                'yearly_price' => '750.00',
                 'period' => 'month',
                 'quotas' => [
                     'traffic' => 250 * $GB,
@@ -189,8 +189,8 @@ class SetupPlansCommand extends Command
                         '24-hour technical support',
                     ],
                 ],
-                'price' => '99.00',
-                'yearly_price' => '990.00',
+                'price' => '175.00',
+                'yearly_price' => '1750.00',
                 'period' => 'month',
                 'quotas' => [
                     'traffic' => 500 * $GB,
@@ -233,8 +233,8 @@ class SetupPlansCommand extends Command
                         'Dedicated account manager',
                     ],
                 ],
-                'price' => '249.00',
-                'yearly_price' => '2490.00',
+                'price' => '350.00',
+                'yearly_price' => '3500.00',
                 'period' => 'month',
                 'quotas' => [
                     'traffic' => 1000 * $GB,

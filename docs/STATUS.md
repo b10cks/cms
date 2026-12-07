@@ -45,7 +45,7 @@ Updated 2026-12-07. Read by agents at the start of a thread; rewrite it before h
   | Pro `…` | `…` | `…` |
   | Scale `…` | `…` | `…` |
 
-  Products carry `metadata.b10cks_plan`, prices a lookup key `b10cks_<plan>_<month|year>`, EUR, tax-exclusive, `txcd_10103001`. Customer Portal `…` (default): payment method, address, name, tax id, invoices, cancel at period end with a reason, no plan switching. A Managed Payments checkout opens there. No webhook endpoint: local development uses `stripe listen --forward-to <app>/webhooks/stripe`. Left alone: the wizard's four `ls-…` products (monthly, USD) and their payment links.
+  Products carry `metadata.b10cks_plan`, prices a lookup key `b10cks_<plan>_<month|year>`, EUR, tax-exclusive, `txcd_10103001`. Amounts €25/€75/€175/€350 a month, ten times that a year (the first set at €19/€49/€99/€249 came from stale code defaults and is archived). Customer Portal `…` (default): payment method, address, name, tax id, invoices, cancel at period end with a reason, no plan switching. A Managed Payments checkout opens there. No webhook endpoint: local development uses `stripe listen --forward-to <app>/webhooks/stripe`. Left alone: the wizard's four `ls-…` products (monthly, USD) and their payment links.
 - Mike named a second sandbox `…`; nothing was set up there.
 - Obsolete: the first wizard sandbox `…` (renamed "b10cks SANDBOX" on 2026-12-07), set up the same way earlier that day; `StripeBilling` was smoke-tested against it (checkout, expire, portal, price change with prorated invoice, cancel and undo, invoices, cancel now). Delete it once the migration runs on the b10cks account.
 
@@ -61,7 +61,7 @@ Updated 2026-12-07. Read by agents at the start of a thread; rewrite it before h
 - B10cks Website2: Config entry version `01kw6na6zw47jk75kgzhcwpbjq` Pricing link points at Home/"Atomic Design Principles" (was a dangling id); "Blocks testing" `01KK1S2RKFE50Q2NQZ29Q8VHPE` is overlay with a German translation `01m6rbqz13rcp2e4ggfg960hp2` and glossary "Website terms".
 - SchlafTEQ `01kkk9mqjw2kn06vknz28t7ncg`: glossary "schlafTEQ Glossar" (188 rows), unpublished AI drafts on `/kontakt-und-termine`, `/produkte/beds|bedden|lits|letti`; locale-switch test edits on "Termin stornieren", "Impressum" and "Home" EN. Three completed `translate-fields` test runs for "Level 24 Pro" from 2026-11-06 (nothing saved).
 
-- Local billing setup since 2026-12-07: `.env` has the sandbox `STRIPE_SECRET` and the `stripe listen` signing secret; the local management DB ran `2026_12_07_100000_move_billing_to_stripe` and its plans link the sandbox prices. Local plan prices are stale (€25/€75/€175/€350, code and Stripe say €19/€49/€99/€249). "SchlafTEQ testing" went through three sandbox purchases and is back on Free.
+- Local billing setup since 2026-12-07: `.env` has the sandbox `STRIPE_SECRET` and the `stripe listen` signing secret; the local management DB ran `2026_12_07_100000_move_billing_to_stripe` and its plans link the sandbox prices. "SchlafTEQ testing" went through three sandbox purchases and is back on Free.
 
 ## Running
 
