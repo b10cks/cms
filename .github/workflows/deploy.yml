@@ -87,9 +87,9 @@ jobs:
         id: version
         run: |
           VERSION=${GITHUB_REF#refs/tags/v}
-          echo "version=${VERSION}" >> $GITHUB_OUTPUT
-          echo "tag=${GITHUB_REF#refs/tags/}" >> $GITHUB_OUTPUT
-          echo "short_sha=$(git rev-parse --short HEAD)" >> $GITHUB_OUTPUT
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+          echo "tag=${GITHUB_REF#refs/tags/}" >> "$GITHUB_OUTPUT"
+          echo "short_sha=$(git rev-parse --short HEAD)" >> "$GITHUB_OUTPUT"
 
       - name: Setup Bun
         uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
@@ -148,10 +148,10 @@ jobs:
             rm -rf public/docs
             timeout 300 bun run docs:build
           }; then
-            echo "built=true" >> $GITHUB_OUTPUT
+            echo "built=true" >> "$GITHUB_OUTPUT"
           else
             echo "::warning::docs build failed twice — deploying without docs update"
-            echo "built=false" >> $GITHUB_OUTPUT
+            echo "built=false" >> "$GITHUB_OUTPUT"
           fi
         env:
           NODE_ENV: production
@@ -173,11 +173,11 @@ jobs:
         run: |
           if aws ecr describe-images \
             --repository-name ${{ env.ECR_REPOSITORY }} \
-            --image-ids imageTag=$IMAGE_TAG >/dev/null 2>&1; then
+            --image-ids "imageTag=$IMAGE_TAG" >/dev/null 2>&1; then
             echo "::notice::${IMAGE_TAG} already in ECR — skipping build and push"
-            echo "exists=true" >> $GITHUB_OUTPUT
+            echo "exists=true" >> "$GITHUB_OUTPUT"
           else
-            echo "exists=false" >> $GITHUB_OUTPUT
+            echo "exists=false" >> "$GITHUB_OUTPUT"
           fi
 
       - name: Build and push Docker image
@@ -205,7 +205,7 @@ jobs:
           aws ecs describe-task-definition \
             --task-definition ${{ env.ECS_TASK_DEFINITION }} \
             --query taskDefinition > task-definition.json
-          echo "previous-arn=$(jq -r '.taskDefinitionArn' task-definition.json)" >> $GITHUB_OUTPUT
+          echo "previous-arn=$(jq -r '.taskDefinitionArn' task-definition.json)" >> "$GITHUB_OUTPUT"
 
       - name: Update task definition with new image
         id: task-def
@@ -234,7 +234,7 @@ jobs:
         run: |
           jq '.containerDefinitions[0].entryPoint = ["/usr/bin/supervisord", "-c", "/etc/supervisord-reverb.conf", "-n"]' \
             ${{ steps.reverb-task-def-image.outputs.task-definition }} > reverb-task-definition-final.json
-          echo "task-definition=reverb-task-definition-final.json" >> $GITHUB_OUTPUT
+          echo "task-definition=reverb-task-definition-final.json" >> "$GITHUB_OUTPUT"
 
       - name: Sync static assets to S3
         run: |
@@ -395,22 +395,30 @@ jobs:
             COMMITS=$(git log --pretty=format:"• %s" --no-merges)
           else
             # Get commits between previous tag and current
-            COMMITS=$(git log ${PREVIOUS_TAG}..HEAD --pretty=format:"• %s" --no-merges)
+            COMMITS=$(git log "${PREVIOUS_TAG}..HEAD" --pretty=format:"• %s" --no-merges)
           fi
 
           COMMITS=$(echo -n "$COMMITS" | base64 | tr -d '\n')
-          echo "commits=${COMMITS}" >> $GITHUB_OUTPUT
-          echo "previous_tag=${PREVIOUS_TAG:-'Initial Release'}" >> $GITHUB_OUTPUT
+          echo "commits=${COMMITS}" >> "$GITHUB_OUTPUT"
+          echo "previous_tag=${PREVIOUS_TAG:-'Initial Release'}" >> "$GITHUB_OUTPUT"
 
       - name: Post deployment notification to Discord
         if: always()
+        # Step outputs and the job status reach the script through the
+        # environment. Interpolated into the script text, a tag name or commit
+        # subject with shell syntax would run as code.
         env:
           DISCORD_WEBHOOK: ${{ secrets.DISCORD_WEBHOOK_URL }}
+          ROLLBACK: ${{ steps.rollback.outcome }}
+          JOB_STATUS: ${{ job.status }}
+          VERSION: ${{ steps.version.outputs.version }}
+          SHORT_SHA: ${{ steps.version.outputs.short_sha }}
+          COMMITS_B64: ${{ steps.commits.outputs.commits }}
+          PREVIOUS_TAG: ${{ steps.commits.outputs.previous_tag }}
         run: |
           # A rollback is not a generic red failure: the tag is not live, but
           # production is. It gets its own colour and wording so nobody has to
           # open the run to find out which of the two happened.
-          ROLLBACK="${{ steps.rollback.outcome }}"
           NOTE=""
           if [ "$ROLLBACK" == "success" ]; then
             COLOR="15105570"  # Orange
@@ -420,7 +428,7 @@ jobs:
             COLOR="10038562"  # Dark red
             STATUS="🚨 Rollback Failed — Check Production Now"
             NOTE="\n\n**The smoke check failed and the automatic rollback did not complete.** The delivery API may still be down. Inspect the ${{ env.ECS_SERVICE }} service in ECS.\n${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
-          elif [ "${{ job.status }}" == "success" ]; then
+          elif [ "$JOB_STATUS" == "success" ]; then
             COLOR="3066993"  # Green
             STATUS="✅ Deployment Successful"
           else
@@ -428,13 +436,15 @@ jobs:
             STATUS="❌ Deployment Failed"
           fi
 
-          # Use jq to properly escape the commits for JSON
-          COMMITS=$(echo "${{ steps.commits.outputs.commits }}" | base64 --decode)
-          DESCRIPTION=$(echo -e "**Project:** https://github.com/b10cks/cms\n**Version:** \`${{ steps.version.outputs.version }}\`${NOTE}\n\n**Changes since ${{ steps.commits.outputs.previous_tag }}:**\n${COMMITS}")
+          COMMITS=$(printf '%s' "$COMMITS_B64" | base64 --decode)
+          # Values are expanded, never evaluated; only the fixed NOTE text
+          # carries \n escapes to turn into line breaks.
+          NL=$'\n'
+          DESCRIPTION="**Project:** https://github.com/b10cks/cms${NL}**Version:** \`${VERSION}\`$(printf '%b' "$NOTE")${NL}${NL}**Changes since ${PREVIOUS_TAG}:**${NL}${COMMITS}"
 
           # Truncate if too long (Discord has a 4096 char limit for description)
           if [ ${#DESCRIPTION} -gt 3800 ]; then
-            DESCRIPTION=$(echo "${DESCRIPTION:0:3800}... (truncated)")
+            DESCRIPTION="${DESCRIPTION:0:3800}... (truncated)"
           fi
 
           # Create JSON payload with proper escaping
@@ -443,7 +453,7 @@ jobs:
             --arg description "$DESCRIPTION" \
             --arg color "$COLOR" \
             --arg timestamp "$(date -u +%Y-%m-%dT%H:%M:%S.000Z)" \
-            --arg footer_text "Commit: ${{ steps.version.outputs.short_sha }}" \
+            --arg footer_text "Commit: $SHORT_SHA" \
             '{
               "embeds": [{
                 "title": $title,
@@ -459,10 +469,10 @@ jobs:
           # Send to Discord
           curl -H "Content-Type: application/json" \
             -d "$PAYLOAD" \
-            $DISCORD_WEBHOOK
+            "$DISCORD_WEBHOOK"
 
-          if [ ${{ job.status }} == 'success' ]; then
-            echo "✅ Deployment successful for version ${{ steps.version.outputs.version }}"
+          if [ "$JOB_STATUS" == 'success' ]; then
+            echo "✅ Deployment successful for version $VERSION"
           else
-            echo "❌ Deployment failed for version ${{ steps.version.outputs.version }}"
+            echo "❌ Deployment failed for version $VERSION"
           fi
