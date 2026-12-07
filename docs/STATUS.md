@@ -69,9 +69,10 @@ None. The Vite server PID 36018 listed here before was gone on 2026-11-19 and th
 
 - Stripe billing (`feat/stripe-billing`):
   - Public details on the live account (name b10cks, statement descriptor `B10CKS`) and Managed Payments confirmed on, if not already.
-  - Put the live webhook signing secret into SSM as `STRIPE_WEBHOOK_SECRET`, plus a live `STRIPE_SECRET` (restricted key) for the app.
+  - The setup key doubles as the app's `STRIPE_SECRET` (no API creates restricted keys). It still carries write on Products, Prices and Webhook endpoints, which the app doesn't need: trim those in the Dashboard. The app needs write on Checkout Sessions, Subscriptions and Customer portal, read on Customers, Prices and Invoices.
   - Start "Migrate your customers" in the toolkit a few days before go-live; never click "Copy products".
-  - After the deploy: `migrate --force` by `run-task`, `plans:setup --link` with the live price ids, `STRIPE_SECRET`/`STRIPE_WEBHOOK_SECRET` into SSM and the task definition, then retire the LemonSqueezy env vars and the webhook.
+  - Secrets are in place since 2026-12-07: SSM `/b10cks/production/stripe-secret` and `/b10cks/production/stripe-webhook-secret`, referenced as `STRIPE_SECRET`/`STRIPE_WEBHOOK_SECRET` by task definition `b10cks-cms:382`. The service still runs 381; the next CI deploy derives from 382.
+  - After the deploy: `migrate --force` by `run-task`, `plans:setup --link` with the live price ids, then retire the LemonSqueezy env vars, SSM params and webhook.
 - Whether a password reset revokes passkeys. Today they survive, like API tokens, and the owner gets a mail for each passkey added. Recommendation: keep.
 - Security round 4, found and not fixed, each needs a decision or UI work:
   - Automation email recipients are still any address. Recommendation: only verified members of the space, since anyone can sign up, create a space and mail from the platform address (now capped, not closed). Breaks automations that mail external addresses.
