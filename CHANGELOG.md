@@ -3,6 +3,24 @@
 All notable changes to b10cks are documented here.
 Commits follow the [Gitmoji](https://gitmoji.dev/) convention.
 
+## [v2026.12.7-b650cbda] — 2026-12-7
+
+- 📝 Describe the Stripe setup without account and price ids
+- 🐛 Default the plans to the real prices of €25/€75/€175/€350
+- 📝 Record the Stripe end-to-end run and the SDK branch
+- 🐛 Keep one plan period per purchase when webhooks arrive together
+- ✨ Link plans to Stripe prices by lookup key without prompts
+- 📝 Note the dedicated Stripe app key
+- 📝 Record where the live Stripe secrets live
+- 📝 Record the live b10cks Stripe catalog, portal and webhook
+- 📝 Record the b10cks Stripe account and its sandbox setup
+- 📝 Record the b10cks Stripe sandbox setup
+- 📝 Record the Stripe billing branch and the steps waiting on Mike
+- 📝 Document billing on Stripe
+- ✨ Bill spaces through Stripe Managed Payments instead of LemonSqueezy
+- ➕ Add stripe/stripe-php for billing
+- 📝 Record the passkey release
+
 ## [v2026.12.3-e318d2db] — 2026-12-3
 
 - 🔒️ Refuse passkeys of deleted users and test the sign-in checks
