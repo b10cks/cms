@@ -16,6 +16,8 @@ const fakeContentWindow = { postMessage: postToIframe } as unknown as Window
 const iframe = (contentWindow: Window | null = fakeContentWindow) =>
   ({ contentWindow }) as unknown as HTMLIFrameElement
 
+const SITE = 'https://site.test'
+
 /** Deliver a message as the browser would, so the bridge's own listener runs. */
 const deliver = (
   data: unknown,
@@ -29,7 +31,7 @@ let bridges: PreviewBridge[] = []
  * tests exercise the steady state, so mark them ready up front.
  */
 const createBridge = (options: PreviewBridgeOptions = {}, element = iframe(), ready = true) => {
-  const bridge = new PreviewBridge(element, options)
+  const bridge = new PreviewBridge(element, { allowedOrigins: [SITE], ...options })
   if (ready) bridge.markReady()
   bridges.push(bridge)
   return bridge
@@ -52,7 +54,7 @@ describe('outbound messages', () => {
 
     expect(postToIframe).toHaveBeenCalledWith(
       { type: 'CONTENT_UPDATE', payload: { content: { title: 'Home' } } },
-      '*'
+      SITE
     )
   })
 
@@ -65,12 +67,12 @@ describe('outbound messages', () => {
     expect(postToIframe).toHaveBeenNthCalledWith(
       1,
       { type: 'SELECT_UPDATE', payload: { selectedItem: 'block-1' } },
-      '*'
+      SITE
     )
     expect(postToIframe).toHaveBeenNthCalledWith(
       2,
       { type: 'HOVER_UPDATE', payload: { selectedItem: null } },
-      '*'
+      SITE
     )
   })
 
@@ -91,10 +93,13 @@ describe('outbound messages', () => {
     expect(postToIframe).toHaveBeenCalledWith(expect.anything(), 'https://staging.test')
   })
 
-  it('falls back to the wildcard origin when none is configured', () => {
-    createBridge({ allowedOrigins: [] }).updateHover(null)
+  it.each([
+    ['no origin is configured', { allowedOrigins: [] }],
+    ['the target is the wildcard', { targetOrigin: '*' }],
+  ])('sends nothing when %s', (_label, options) => {
+    createBridge(options).updateContent({ title: 'Draft' })
 
-    expect(postToIframe).toHaveBeenCalledWith(expect.anything(), '*')
+    expect(postToIframe).not.toHaveBeenCalled()
   })
 
   it('stays silent when the iframe has no content window', () => {
@@ -143,7 +148,7 @@ describe('updateComments', () => {
 
     expect(postToIframe).toHaveBeenCalledWith(
       { type: 'COMMENTS_UPDATE', payload: { comments: [] } },
-      '*'
+      SITE
     )
   })
 })
@@ -270,16 +275,12 @@ describe('inbound message trust', () => {
     expect(listener).not.toHaveBeenCalled()
   })
 
-  it('accepts any origin when none are configured', () => {
-    createBridge().on('COMMENT_CLICK', listener)
+  it('drops every message when no origin is configured', () => {
+    createBridge({ allowedOrigins: [] }).on('COMMENT_CLICK', listener)
 
-    deliver(
-      { type: 'COMMENT_CLICK', payload: { commentId: 'c1' } },
+    deliver({ type: 'COMMENT_CLICK', payload: { commentId: 'c1' } })
 
-      { origin: 'https://anywhere.test' }
-    )
-
-    expect(listener).toHaveBeenCalledTimes(1)
+    expect(listener).not.toHaveBeenCalled()
   })
 
   it.each([
@@ -317,11 +318,11 @@ describe('readiness handshake', () => {
 
     expect(postToIframe).toHaveBeenCalledWith(
       { type: 'CONTENT_UPDATE', payload: { content: { title: 'Draft' } } },
-      '*'
+      SITE
     )
     expect(postToIframe).toHaveBeenCalledWith(
       { type: 'SELECT_UPDATE', payload: { selectedItem: 'block-1' } },
-      '*'
+      SITE
     )
   })
 
@@ -335,7 +336,7 @@ describe('readiness handshake', () => {
     expect(postToIframe).toHaveBeenCalledTimes(1)
     expect(postToIframe).toHaveBeenCalledWith(
       { type: 'CONTENT_UPDATE', payload: { content: { title: 'Second' } } },
-      '*'
+      SITE
     )
   })
 
@@ -392,7 +393,7 @@ describe('readiness handshake', () => {
         type: 'CONTENT_UPDATE',
         payload: { content: { id: 'entry-1', block: 'page', body: [{ id: 'hero-1' }] } },
       },
-      '*'
+      SITE
     )
   })
 
@@ -406,7 +407,7 @@ describe('readiness handshake', () => {
         type: 'CONTENT_UPDATE',
         payload: { content: { id: 'hero-1', block: 'hero', headline: 'Edited' } },
       },
-      '*'
+      SITE
     )
   })
 
@@ -520,7 +521,7 @@ describe('protocol negotiation', () => {
     announce({ protocol: 1 })
 
     expect(postToIframe.mock.calls).toEqual([
-      [{ type: 'CONTENT_UPDATE', payload: { content: tree } }, '*'],
+      [{ type: 'CONTENT_UPDATE', payload: { content: tree } }, SITE],
     ])
   })
 

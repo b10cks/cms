@@ -220,10 +220,15 @@ export type PreviewBridgeOptions = {
   /**
    * Origins of the space's configured preview environments. Messages from any
    * other origin are dropped, so an iframe that navigated away from the
-   * configured site can no longer drive the editor.
+   * configured site can no longer drive the editor. Without any, every
+   * message is dropped.
    */
   allowedOrigins?: string[]
-  /** Origin outgoing messages are addressed to; defaults to the first allowed origin. */
+  /**
+   * Origin outgoing messages are addressed to; defaults to the first allowed
+   * origin. Drafts are never sent without one: `*` would hand unpublished
+   * content to whatever page the iframe shows.
+   */
   targetOrigin?: string
   /**
    * Id of the content the preview renders, read on every push so it can change
@@ -236,7 +241,7 @@ export type PreviewBridgeOptions = {
 export class PreviewBridge extends MessageEmitter<InboundPayloadMap> {
   private iframeElement: HTMLIFrameElement | null = null
   private allowedOrigins: Set<string>
-  private targetOrigin: string
+  private targetOrigin: string | null
   private rootId: () => string | null | undefined
   private ready = false
   /** Protocol of the latest readiness announcement; 0 for SDKs that send none. */
@@ -251,7 +256,8 @@ export class PreviewBridge extends MessageEmitter<InboundPayloadMap> {
     super()
     this.iframeElement = iframeElement
     this.allowedOrigins = new Set(options.allowedOrigins ?? [])
-    this.targetOrigin = options.targetOrigin ?? options.allowedOrigins?.[0] ?? '*'
+    const targetOrigin = options.targetOrigin ?? options.allowedOrigins?.[0]
+    this.targetOrigin = targetOrigin && targetOrigin !== '*' ? targetOrigin : null
     this.rootId = options.rootId ?? (() => null)
     window.addEventListener('message', this.handleMessage)
   }
@@ -268,9 +274,7 @@ export class PreviewBridge extends MessageEmitter<InboundPayloadMap> {
     if (!this.iframeElement?.contentWindow || event.source !== this.iframeElement.contentWindow) {
       return
     }
-    if (this.allowedOrigins.size > 0 && !this.allowedOrigins.has(event.origin)) {
-      return
-    }
+    if (!this.allowedOrigins.has(event.origin)) return
     const { type, payload } = event.data
 
     if (type === BRIDGE_READY) {
@@ -358,7 +362,7 @@ export class PreviewBridge extends MessageEmitter<InboundPayloadMap> {
   }
 
   private post<T extends OutboundType>(type: T, payload: OutboundPayloadMap[T]): void {
-    if (!this.iframeElement?.contentWindow) return
+    if (!this.iframeElement?.contentWindow || !this.targetOrigin) return
     if ((SINCE_PROTOCOL[type] ?? 0) > this.previewProtocol) return
 
     this.iframeElement.contentWindow.postMessage({ type, payload }, this.targetOrigin)
