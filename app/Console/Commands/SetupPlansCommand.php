@@ -3,13 +3,16 @@
 namespace App\Console\Commands;
 
 use App\Models\Management\Plan;
+use App\Services\Stripe\StripeBilling;
 use Illuminate\Console\Command;
+use Illuminate\Support\Str;
 
 class SetupPlansCommand extends Command
 {
     protected $signature = 'plans:setup
         {--list : List existing plans and exit}
         {--link : Interactively link plans to their Stripe price ids}
+        {--link-stripe : Link paid plans to the Stripe prices with lookup key b10cks_<plan>_<month|year>}
         {--self-hosted : Seed a single unlimited free plan instead of the SaaS tiers}
         {--force : Overwrite existing plan data with defaults}';
 
@@ -307,6 +310,10 @@ class SetupPlansCommand extends Command
             $this->linkToStripe();
         }
 
+        if ($this->option('link-stripe') && ! $this->linkByLookupKey(app(StripeBilling::class))) {
+            return 1;
+        }
+
         $this->newLine();
         $this->listPlans();
 
@@ -432,6 +439,48 @@ class SetupPlansCommand extends Command
 
             $this->newLine();
         }
+    }
+
+    /**
+     * Non-interactive linking for deploys: each paid plan takes the prices
+     * whose lookup keys follow its name, e.g. `b10cks_essential_month`.
+     * A plan with no matching price keeps what it has.
+     */
+    private function linkByLookupKey(StripeBilling $stripe): bool
+    {
+        if (! $stripe->isConfigured()) {
+            $this->error('STRIPE_SECRET is not set.');
+
+            return false;
+        }
+
+        $plans = Plan::where('is_free', false)->orderBy('sort_order')->get()
+            ->keyBy(fn (Plan $plan): string => 'b10cks_'.Str::slug($plan->name['default'] ?? $plan->name['en'] ?? '', '_'));
+
+        $prices = $stripe->priceIdsByLookupKey(
+            $plans->keys()->flatMap(fn (string $key): array => ["{$key}_month", "{$key}_year"])->all(),
+        );
+
+        $this->newLine();
+        $this->line('<fg=cyan>Link plans to Stripe prices by lookup key</>');
+
+        foreach ($plans as $key => $plan) {
+            $updates = array_filter([
+                'stripe_price_id' => $prices["{$key}_month"] ?? null,
+                'stripe_price_id_yearly' => $prices["{$key}_year"] ?? null,
+            ]);
+
+            if ($updates === []) {
+                $this->line("  <fg=gray>skip</> {$key}: no active prices");
+
+                continue;
+            }
+
+            $plan->update($updates);
+            $this->line("  <fg=green>link</> {$key}: ".implode(', ', $updates));
+        }
+
+        return true;
     }
 
     /** @return string|false|null A new price id, null to clear, false to keep. */

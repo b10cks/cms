@@ -72,7 +72,7 @@ None. The Vite server PID 36018 listed here before was gone on 2026-11-19 and th
   - `STRIPE_SECRET` is a dedicated app key (SSM version 2, 2026-12-07). The setup key (write on Products, Prices, Customer portal, Webhook endpoints) is no longer used anywhere: Mike can delete it.
   - Start "Migrate your customers" in the toolkit a few days before go-live; never click "Copy products".
   - Secrets are in place since 2026-12-07: SSM `/b10cks/production/stripe-secret` and `/b10cks/production/stripe-webhook-secret`, referenced as `STRIPE_SECRET`/`STRIPE_WEBHOOK_SECRET` by task definition `b10cks-cms:382`. The service still runs 381; the next CI deploy derives from 382.
-  - After the deploy: `migrate --force` by `run-task`, `plans:setup --link` with the live price ids, then retire the LemonSqueezy env vars, SSM params and webhook.
+  - After the deploy: `migrate --force` by `run-task`, `plans:setup --link-stripe` (resolves the live price ids by lookup key, checked read-only on 2026-12-07), then retire the LemonSqueezy env vars, SSM params and webhook.
 - Whether a password reset revokes passkeys. Today they survive, like API tokens, and the owner gets a mail for each passkey added. Recommendation: keep.
 - Security round 4, found and not fixed, each needs a decision or UI work:
   - Automation email recipients are still any address. Recommendation: only verified members of the space, since anyone can sign up, create a space and mail from the platform address (now capped, not closed). Breaks automations that mail external addresses.

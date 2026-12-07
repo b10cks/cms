@@ -2,6 +2,8 @@
 
 namespace App\Services\Stripe;
 
+use App\Actions\Subscription\SyncSubscriptionFromStripe;
+use App\Http\Resources\Management\InvoiceResource;
 use App\Models\Management\Subscription;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Number;
@@ -18,7 +20,7 @@ use Stripe\Webhook;
  * customers manage their orders on link.com or in the Customer Portal.
  *
  * The client runs on the API version stripe-php pins. Mapping Stripe state to
- * local subscriptions lives in {@see \App\Actions\Subscription\SyncSubscriptionFromStripe}.
+ * local subscriptions lives in {@see SyncSubscriptionFromStripe}.
  */
 class StripeBilling
 {
@@ -134,7 +136,7 @@ class StripeBilling
 
     /**
      * The invoices of one subscription, newest first, in the shape
-     * {@see \App\Http\Resources\Management\InvoiceResource} exposes.
+     * {@see InvoiceResource} exposes.
      *
      * @return list<array{id: string, number: ?string, total: int, total_formatted: string, currency: string, status: ?string, billing_reason: ?string, invoice_url: ?string, created_at: string}>
      */
@@ -143,6 +145,26 @@ class StripeBilling
         $invoices = $this->client()->invoices->all(['subscription' => $subscriptionId, 'limit' => 100]);
 
         return array_map($this->normalizeInvoice(...), $invoices->data);
+    }
+
+    /**
+     * Active price ids by lookup key. Keys with no active price are left out.
+     *
+     * @param  list<string>  $lookupKeys
+     * @return array<string, string>
+     */
+    public function priceIdsByLookupKey(array $lookupKeys): array
+    {
+        $ids = [];
+
+        // Stripe filters at most ten lookup keys per request.
+        foreach (array_chunk($lookupKeys, 10) as $chunk) {
+            foreach ($this->client()->prices->all(['lookup_keys' => $chunk, 'active' => true, 'limit' => 10])->data as $price) {
+                $ids[$price->lookup_key] = $price->id;
+            }
+        }
+
+        return $ids;
     }
 
     /** Verify a webhook payload against its `Stripe-Signature` header. */

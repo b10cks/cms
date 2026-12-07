@@ -42,6 +42,7 @@ The default public plans are bootstrapped with:
 php artisan plans:setup          # idempotent — creates missing plans, leaves existing ones alone
 php artisan plans:setup --list   # show the current lineup
 php artisan plans:setup --link   # interactively connect plans to their Stripe price IDs
+php artisan plans:setup --link-stripe  # link by lookup key b10cks_<plan>_<month|year>, no prompts
 php artisan plans:setup --force  # overwrite with defaults
 ```
 
