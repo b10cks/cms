@@ -202,6 +202,38 @@ class IconSvgParserTest extends TestCase
         $this->assertStringContainsString('href="#p"', $result['body']);
     }
 
+    #[Test]
+    public function it_removes_animation_feimage_and_style(): void
+    {
+        $result = $this->parser->parse(
+            '<svg xmlns="http://www.w3.org/2000/svg" xmlns:e="http://www.w3.org/2000/svg" viewBox="0 0 24 24">'
+            .'<a href="#x"><set attributeName="href" to="javascript:alert(1)"/>'
+            .'<animate attributeName="href" values="javascript:alert(1)"/></a>'
+            .'<filter id="f"><feImage href="#x"/></filter>'
+            .'<path d="M0 0" style="fill:url(https://evil.example/t)" e:onclick="alert(1)"/></svg>'
+        );
+
+        foreach (['<set', '<animate', 'feImage', 'style=', 'onclick', 'evil.example'] as $needle) {
+            $this->assertStringNotContainsString($needle, $result['body']);
+        }
+        $this->assertStringContainsString('<path', $result['body']);
+    }
+
+    #[Test]
+    public function it_keeps_only_internal_url_references_in_presentation_attributes(): void
+    {
+        $result = $this->parser->parse(
+            '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="url(https://evil.example/root)">'
+            .'<path d="M0 0" fill="url(#grad)" filter="url( \'#f\' )"/>'
+            .'<path d="M1 1" stroke="url(//evil.example/s)" mask="url(#m) url(data:x)"/></svg>'
+        );
+
+        $this->assertStringNotContainsString('evil.example', $result['body']);
+        $this->assertStringNotContainsString('data:x', $result['body']);
+        $this->assertStringContainsString('fill="url(#grad)"', $result['body']);
+        $this->assertStringContainsString("filter=\"url( '#f' )\"", $result['body']);
+    }
+
     // -------------------------------------------------------------------------
     // Error cases
     // -------------------------------------------------------------------------
