@@ -69,6 +69,7 @@ class MigrationController extends Controller
 
     public function show(Space $space, SpaceMigration $migration): MigrationDetailResource
     {
+        $this->ensureInvolves($space, $migration);
         $this->authorize('view', $migration);
 
         $migration->load(['sourceSpace', 'targetSpace', 'creator']);
@@ -78,6 +79,7 @@ class MigrationController extends Controller
 
     public function destroy(Space $space, SpaceMigration $migration): JsonResponse
     {
+        $this->ensureInvolves($space, $migration);
         $this->authorize('delete', $migration);
 
         try {
@@ -92,5 +94,11 @@ class MigrationController extends Controller
 
             return response()->json(['message' => 'Failed to delete migration'], 500);
         }
+    }
+
+    /** A migration lives under its source and its target space, nowhere else. */
+    private function ensureInvolves(Space $space, SpaceMigration $migration): void
+    {
+        abort_unless(\in_array($space->id, [$migration->source_space_id, $migration->target_space_id], true), 404);
     }
 }

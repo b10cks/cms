@@ -81,6 +81,9 @@ class SpaceBackup extends GlobalModel
 
     protected $table = 'space_backups';
 
+    /** The archive password stays out of audit logs, old and new value alike. */
+    protected array $auditRedacted = ['password'];
+
     protected $fillable = [
         'space_id',
         'created_by',
