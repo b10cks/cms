@@ -180,6 +180,43 @@ class SpaceControllerTest extends TestCase
     }
 
     #[Test]
+    public function space_creation_stores_only_validated_settings_and_scopes_the_slug_to_the_team()
+    {
+        Queue::fake();
+        $team = Team::factory()->create();
+        $this->assignTeamRole($team, $this->user, 'owner');
+
+        $response = $this->actingAs($this->user)->postJson(route('mgmt.spaces.store'), [
+            'name' => 'Settings Space',
+            'slug' => 'settings-space',
+            'team_id' => $team->id,
+            'settings' => [
+                'default_language' => 'en',
+                'ai' => ['enabled' => true, 'model' => 'injected'],
+            ],
+        ])->assertCreated();
+
+        $settings = Space::query()->findOrFail($response->json('data.id'))->settings->toArray();
+        $this->assertSame('en', $settings['default_language']);
+        $this->assertArrayNotHasKey('model', $settings['ai'] ?? []);
+
+        // The same slug is taken in this team but free in another one.
+        $this->actingAs($this->user)->postJson(route('mgmt.spaces.store'), [
+            'name' => 'Again',
+            'slug' => 'settings-space',
+            'team_id' => $team->id,
+        ])->assertJsonValidationErrors('slug');
+
+        $otherTeam = Team::factory()->create();
+        $this->assignTeamRole($otherTeam, $this->user, 'owner');
+        $this->actingAs($this->user)->postJson(route('mgmt.spaces.store'), [
+            'name' => 'Again',
+            'slug' => 'settings-space',
+            'team_id' => $otherTeam->id,
+        ])->assertCreated();
+    }
+
+    #[Test]
     public function user_cannot_create_a_space_with_invalid_data()
     {
         $this->assignTeamRole(Team::factory()->create(), $this->user, 'owner');

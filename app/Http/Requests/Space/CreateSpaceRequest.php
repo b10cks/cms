@@ -10,8 +10,6 @@ use Illuminate\Validation\Rule;
 
 class CreateSpaceRequest extends FormRequest
 {
-    protected ?array $normalizedSettings = null;
-
     /**
      * The controller also checks `team.spaces.create` on the chosen team.
      */
@@ -29,7 +27,13 @@ class CreateSpaceRequest extends FormRequest
     {
         return [
             'name' => 'required|string|max:100',
-            'slug' => 'required|string|max:50|regex:/^[a-z0-9\-]+$/|unique:spaces,slug,NULL,id,team_id,'.$this->input('team_id'),
+            'slug' => [
+                'required',
+                'string',
+                'max:50',
+                'regex:/^[a-z0-9\-]+$/',
+                Rule::unique('spaces', 'slug')->where('team_id', $this->scalarTeamId()),
+            ],
             // No `icon`: it is an upload path only SpaceIconController writes.
             // A space without a team is outside every team's rights and
             // limits, so only an elevated root may create one.
@@ -101,9 +105,8 @@ class CreateSpaceRequest extends FormRequest
                 }
 
                 $service = app(SpaceI18nSettingsService::class);
-                $this->normalizedSettings = $service->normalize($this->input('settings', []));
 
-                foreach ($service->validate($this->normalizedSettings) as $path => $message) {
+                foreach ($service->validate($service->normalize($this->input('settings', []))) as $path => $message) {
                     $validator->errors()->add($path, $message);
                 }
             },
@@ -115,10 +118,20 @@ class CreateSpaceRequest extends FormRequest
         $validated = parent::validated();
 
         if (\array_key_exists('settings', $validated)) {
-            $validated['settings'] = $this->normalizedSettings
-                ?? app(SpaceI18nSettingsService::class)->normalize($validated['settings'] ?? []);
+            // Normalize the validated subset, never the raw input, so keys
+            // without a rule cannot reach the stored settings.
+            $validated['settings'] = app(SpaceI18nSettingsService::class)
+                ->normalize($validated['settings'] ?? []);
         }
 
         return $key === null ? $validated : data_get($validated, $key, $default);
+    }
+
+    /** The team the slug must be unique in; non-strings fail `team_id` validation anyway. */
+    private function scalarTeamId(): ?string
+    {
+        $teamId = $this->input('team_id');
+
+        return \is_string($teamId) ? $teamId : null;
     }
 }
