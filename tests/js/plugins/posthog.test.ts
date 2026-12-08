@@ -78,6 +78,7 @@ describe('optional analytics', () => {
         capture_pageview: 'history_change',
         capture_exceptions: true,
         mask_all_text: true,
+        persistence: 'memory',
       })
     )
     expect(sdk.client.identify.mock.calls).toEqual([
