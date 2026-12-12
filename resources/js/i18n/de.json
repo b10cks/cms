@@ -625,7 +625,12 @@
         "defaultAction": "Klicke auf das Bild, um für diesen Inhalt einen anderen zu setzen.",
         "noneAction": "Klicke auf das Bild, um für diesen Inhalt einen zu setzen.",
         "dimensions": "Abmessungen",
-        "libraryHint": "Name, Tags, Metadaten und der Standard-Fokuspunkt werden in der Asset-Bibliothek bearbeitet."
+        "libraryHint": "Name, Tags, Standardtexte und der Standard-Fokuspunkt werden in der Asset-Bibliothek bearbeitet."
+      },
+      "usageFields": {
+        "title": "Texte in diesem Inhalt",
+        "hint": "Leere Felder verwenden die Texte des Assets, als Platzhalter angezeigt.",
+        "reset": "Text des Assets verwenden"
       },
       "resetFocusPoint": "Standard-Fokuspunkt verwenden",
       "openInNewWindow": "In neuem Fenster öffnen",

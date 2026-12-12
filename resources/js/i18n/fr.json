@@ -632,6 +632,11 @@
         "dimensions": "Dimensions",
         "libraryHint": "Le nom, les tags, les métadonnées et le point de mise au point par défaut se modifient dans la médiathèque."
       },
+      "usageFields": {
+        "title": "Textes dans ce contenu",
+        "hint": "Les champs vides utilisent les textes du média, affichés en espace réservé.",
+        "reset": "Utiliser le texte du média"
+      },
       "resetFocusPoint": "Rétablir le point de mise au point par défaut",
       "fileTypes": {
         "image": "Image",

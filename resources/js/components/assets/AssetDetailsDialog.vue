@@ -187,8 +187,11 @@ const selectedPanel = ref<'details' | 'rights' | 'versions' | 'linked'>('details
 const selectedLanguage = ref<string>('_default')
 const linkedContentsPage = ref(1)
 const linkedContentsItems = ref<LinkedAssetContentResource[]>([])
+// Content values carry no folder, so a usage takes its fields from the library asset.
 const effectiveFields = computed(() => {
-  return getEffectiveFieldsForTarget(assetCopy.value)
+  return getEffectiveFieldsForTarget(
+    props.mode === 'reduced' ? libraryAsset.value : assetCopy.value
+  )
 })
 const generalFields = computed(() => {
   return effectiveFields.value.filter((field) => !RIGHTS_FIELD_KEYS.includes(field.key))
@@ -505,6 +508,48 @@ const canPlaceFocus = computed(
 )
 // Content values carry no dimensions or thumbnails, so usages preview from the library asset.
 const previewMetadata = computed(() => libraryAsset.value?.metadata ?? assetCopy.value?.metadata)
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value)
+
+// What delivery shows for a field this usage leaves empty: its own default
+// language value, then the library asset's value in this language or its default.
+const usageFieldFallback = (fieldKey: string): string => {
+  const language = selectedLanguage.value
+  const library = libraryAsset.value
+  const usageDefault =
+    language !== '_default' && assetCopy.value
+      ? getAssetFieldValue(assetCopy.value, fieldKey, '_default')
+      : ''
+
+  return (
+    usageDefault ||
+    (library
+      ? getAssetFieldValue(library, fieldKey, language) ||
+        getAssetFieldValue(library, fieldKey, '_default')
+      : '')
+  )
+}
+
+// Usage values live in `data.fields.<language>`. Clearing one drops the key
+// (and empty buckets), so delivery falls back to the library asset.
+const setUsageFieldValue = (fieldKey: string, value: string | number) => {
+  const data = assetCopy.value?.data
+  if (!data) return
+  const language = selectedLanguage.value
+  const fields = isRecord(data.fields) ? data.fields : {}
+  const languageFields = isRecord(fields[language]) ? fields[language] : {}
+  const text = String(value)
+
+  if (text.trim()) languageFields[fieldKey] = text
+  else delete languageFields[fieldKey]
+
+  if (Object.keys(languageFields).length) fields[language] = languageFields
+  else delete fields[language]
+
+  if (Object.keys(fields).length) data.fields = fields
+  else delete data.fields
+}
 
 const toggleFocusPoint = () => {
   if (!assetCopy.value) return
@@ -1006,7 +1051,7 @@ const restoreVersionWithConfirm = async (version: AssetVersionResource) => {
         </div>
         <div
           v-if="mode === 'reduced'"
-          class="flex min-w-0 flex-col gap-4 md:col-span-4 md:min-h-0"
+          class="flex min-w-0 flex-col gap-4 md:col-span-4 md:min-h-0 md:overflow-y-auto"
         >
           <section
             v-if="getFileType(asset.mime_type) === 'image'"
@@ -1033,6 +1078,58 @@ const restoreVersionWithConfirm = async (version: AssetVersionResource) => {
               <Icon :name="defaultFocus ? 'lucide:rotate-ccw' : 'lucide:x'" />
               <span>{{ focusButtonLabel }}</span>
             </Button>
+          </section>
+
+          <section
+            v-if="generalFields.length > 0"
+            class="space-y-3 rounded-lg bg-surface p-3 text-sm"
+          >
+            <h3 class="flex items-center gap-2 font-semibold">
+              <Icon name="lucide:text" />
+              {{ $t('labels.assets.usageFields.title') }}
+            </h3>
+            <p class="text-muted">{{ $t('labels.assets.usageFields.hint') }}</p>
+            <Tabs
+              v-if="languageTabs.length > 1"
+              :model-value="String(selectedLanguage)"
+              class="w-full"
+              @update:model-value="selectedLanguage = String($event)"
+            >
+              <TabsList class="w-full">
+                <TabsTrigger
+                  v-for="lang in languageTabs"
+                  :key="lang.code"
+                  :value="lang.code || ''"
+                >
+                  {{ lang.name }}
+                </TabsTrigger>
+              </TabsList>
+            </Tabs>
+            <InputField
+              v-for="field in generalFields"
+              :key="`usage-${selectedLanguage}-${field.key}`"
+              :model-value="getFieldValue(field.key)"
+              :placeholder="usageFieldFallback(field.key)"
+              :label="String(field.label)"
+              :name="field.key"
+              :disabled="props.readOnly"
+              @update:model-value="setUsageFieldValue(field.key, $event)"
+            >
+              <template
+                v-if="!props.readOnly && getFieldValue(field.key)"
+                #append
+              >
+                <Button
+                  variant="ghost"
+                  size="xs"
+                  :aria-label="$t('labels.assets.usageFields.reset')"
+                  :title="$t('labels.assets.usageFields.reset')"
+                  @click="setUsageFieldValue(field.key, '')"
+                >
+                  <Icon name="lucide:rotate-ccw" />
+                </Button>
+              </template>
+            </InputField>
           </section>
 
           <dl class="grid grid-cols-[1fr_2fr] gap-x-4 gap-y-2 rounded-lg bg-surface p-3 text-sm">
