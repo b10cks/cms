@@ -158,11 +158,17 @@ class AssetHandler
             function ($src) use ($assets, $languages) {
                 $asset = $this->referencedAsset($src, $assets);
                 if ($asset) {
-                    $assetFields = data_get($asset, 'data.fields._default', []);
-                    foreach (array_reverse($languages) as $language) {
-                        $assetFields = data_get($asset, "data.fields.{$language}", []) + $assetFields;
-                    }
-                    $result = $assetFields + ($src['data'] ?? []);
+                    $usage = $src['data'] ?? [];
+                    // A non-empty per-use field (`data.fields` on the value) wins over the asset's.
+                    // Empty per-use values fall through to the next language, then to the asset.
+                    $usageFields = $this->resolveFields(array_map(
+                        static fn (mixed $fields): mixed => \is_array($fields)
+                            ? array_filter($fields, static fn (mixed $value): bool => $value !== null && $value !== '')
+                            : $fields,
+                        \is_array($usage['fields'] ?? null) ? $usage['fields'] : [],
+                    ), $languages);
+                    unset($usage['fields']);
+                    $result = $usageFields + $this->resolveFields(data_get($asset, 'data.fields', []), $languages) + $usage;
                     $result['focus'] = data_get($src, 'data.focus', data_get($asset, 'data.focus', null));
 
                     $metadata = \Arr::only($asset->metadata, ['width', 'height', 'thumbnails', 'duration', 'dominant_color', 'a11y']);
@@ -192,6 +198,29 @@ class AssetHandler
                 return $src;
             },
         );
+    }
+
+    /**
+     * Flatten language-keyed asset fields (`{_default: {...}, de: {...}}`):
+     * the first of `$languages` holding a key wins, `_default` fills the rest.
+     *
+     * @param  list<string>  $languages
+     * @return array<string, mixed>
+     */
+    private function resolveFields(mixed $fields, array $languages): array
+    {
+        if (! \is_array($fields)) {
+            return [];
+        }
+
+        $resolved = [];
+        foreach ([...$languages, '_default'] as $language) {
+            if (\is_array($fields[$language] ?? null)) {
+                $resolved += $fields[$language];
+            }
+        }
+
+        return $resolved;
     }
 
     /**

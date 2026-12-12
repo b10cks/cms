@@ -632,6 +632,11 @@
         "dimensions": "Dimensiones",
         "libraryHint": "El nombre, las etiquetas, los metadatos y el punto de enfoque predeterminado se editan en la biblioteca de recursos."
       },
+      "usageFields": {
+        "title": "Textos en este contenido",
+        "hint": "Los campos vacíos usan los textos del recurso, mostrados como marcador de posición.",
+        "reset": "Usar el texto del recurso"
+      },
       "resetFocusPoint": "Restablecer punto de enfoque predeterminado",
       "fileTypes": {
         "image": "Imagen",
