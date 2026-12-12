@@ -60,6 +60,8 @@ Delivered content always carries the file's current details: its URL, size, dime
 
 Asset field texts follow the language you request. An entry without a translation in that language still gets the file's alt text in it, when the file has one.
 
+One use of a file can override its texts and focus point. The asset field value keeps them in `data.fields` (per language, like the asset's own fields) and `data.focus`. A non-empty override wins over the asset's value for that key, and an empty one falls back to the asset. Delivery resolves both with the same language order and delivers flat keys in `data` (`alt`, `title`, `description`, `focus`, …), never a nested `fields` key.
+
 Asset fields deliver an object including `full_path` — the stable path you feed to the [image service](image-service.md) for transformations, or serve directly for non-image files. Signed delivery and CDN setups are transparent to your frontend: always build URLs from `full_path`.
 
 Non-image assets go through the same host, streamed rather than transformed: byte-range requests are supported (so video seeks and plays everywhere, Safari included), responses revalidate via `ETag`, and appending `?download=1` turns an inline response into a download with the original filename. Videos additionally expose a [poster frame](image-service.md#poster-frames) at `…/{filename}/poster`, which accepts the same transformation operations as any image; other non-image assets expose the same sub-path once a custom poster has been uploaded for them.
