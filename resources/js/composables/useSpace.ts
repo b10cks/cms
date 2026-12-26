@@ -86,9 +86,21 @@ export function useSpaces() {
         const response = await api.spaces.update(id, payload)
         return response.data
       },
-      onSuccess: (data) => {
+      onSuccess: (data, { payload }) => {
+        const previousDefaultLanguage = queryClient.getQueryData<SpaceResource>(
+          queryKeys.spaces.detail(data.id)
+        )?.settings?.default_language
+        const nextDefaultLanguage = data.settings?.default_language
+
         queryClient.invalidateQueries({ queryKey: queryKeys.spaces.lists() })
         queryClient.invalidateQueries({ queryKey: queryKeys.spaces.detail(data.id) })
+
+        // The content menu picks one row per family from the space's default
+        // language, so changing it makes the cached tree stale until refetched.
+        if (payload.settings && previousDefaultLanguage !== nextDefaultLanguage) {
+          queryClient.invalidateQueries({ queryKey: queryKeys.contentMenu(data.id).all() })
+        }
+
         toast.success(t('composables.spaces.updateSuccess', { name: data.name }) as string)
       },
       onError: (error: Error) => {

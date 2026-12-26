@@ -10,7 +10,6 @@ import {
 
 const noAssets: Omit<DeliveryOptions, 'filterHiddenBlocks'> = {
   assets: new Map(),
-  translationLanguage: null,
   links: new Map(),
   language: 'en',
   defaultLanguage: 'en',
@@ -115,9 +114,27 @@ describe('toDeliveredContent', () => {
     })
 
     it('lets a translated entry use its language fields and a usage focus win', () => {
-      const image = deliver(storedAsset({ focus: { x: 70, y: 80 } }), { translationLanguage: 'de' })
+      const image = deliver(storedAsset({ focus: { x: 70, y: 80 } }), { language: 'de' })
 
       expect(image.data).toEqual({ alt: 'Deutsch', title: 'Title', focus: { x: 70, y: 80 } })
+    })
+
+    it('flattens per-use texts by language before falling back to library fields', () => {
+      const fields = {
+        _default: { alt: 'Cover', title: '', description: 'Landscape' },
+        de: { alt: '', title: null, description: 'Landschaft' },
+      }
+      const image = storedAsset({ fields, credit: 'Studio' })
+
+      expect(deliver(image, { language: 'de' }).data).toEqual({
+        alt: 'Cover',
+        title: 'Title',
+        description: 'Landschaft',
+        credit: 'Studio',
+        focus: { x: 10, y: 20 },
+      })
+      expect(deliver(image).data.description).toBe('Landscape')
+      expect(image.data.fields).toEqual(fields)
     })
 
     it('leaves an asset the library did not return as stored', () => {

@@ -130,6 +130,127 @@ class ContentMenuControllerTest extends TestCase
     }
 
     #[Test]
+    public function it_invalidates_the_cached_menu_when_the_default_language_changes(): void
+    {
+        $this->actingAs($this->owner);
+
+        $this->updateSpaceSettings([
+            'default_language' => 'en',
+            'i18n_mode' => 'overlay',
+            'languages' => [
+                ['code' => 'tr', 'name' => 'Turkish', 'fallback_language' => null],
+            ],
+        ])->assertOk();
+
+        $home = $this->createContent('home', $this->pageBlock);
+        $translation = $this->createContent(
+            'anasayfa',
+            $this->pageBlock,
+            languageIso: 'tr',
+            i18nParent: $home,
+        );
+        $cache = app(ContentMenuCache::class);
+
+        $this->getJson($this->contentMenuUrl())
+            ->assertOk()
+            ->assertJsonPath("data.{$home->id}.lang", 'en')
+            ->assertJsonMissingPath("data.{$translation->id}");
+        $initialVersion = Cache::get($cache->versionKey($this->space));
+
+        $this->updateSpaceSettings([
+            'default_language' => 'tr',
+            'i18n_mode' => 'overlay',
+            'languages' => [
+                ['code' => 'en', 'name' => 'English', 'fallback_language' => null],
+            ],
+        ])->assertOk();
+
+        $updatedVersion = Cache::get($cache->versionKey($this->space));
+
+        $this->assertNotSame($initialVersion, $updatedVersion);
+        $this->getJson($this->contentMenuUrl())
+            ->assertOk()
+            ->assertJsonPath("data.{$translation->id}.lang", 'tr')
+            ->assertJsonMissingPath("data.{$home->id}");
+    }
+
+    #[Test]
+    public function it_keeps_pages_from_the_previous_default_language_in_the_tree_after_changing_it(): void
+    {
+        $this->actingAs($this->owner);
+
+        $this->updateSpaceSettings([
+            'default_language' => 'en',
+            'i18n_mode' => 'overlay',
+            'languages' => [
+                ['code' => 'tr', 'name' => 'Turkish', 'fallback_language' => null],
+            ],
+            'content_sorting' => true,
+        ])->assertOk();
+
+        $guides = $this->createContent('guides', $this->pageBlock);
+        $install = $this->createContent('install', $this->pageBlock, parent: $guides);
+        $pricing = $this->createContent('pricing', $this->pageBlock);
+        $changelog = $this->createContent('changelog', $this->pageBlock);
+        $about = $this->createContent('about', $this->pageBlock);
+
+        $this->getJson($this->contentMenuUrl())
+            ->assertOk()
+            ->assertJsonCount(5, 'data');
+
+        $this->updateSpaceSettings([
+            'default_language' => 'tr',
+            'i18n_mode' => 'overlay',
+            'languages' => [
+                ['code' => 'en', 'name' => 'English', 'fallback_language' => null],
+            ],
+            'content_sorting' => true,
+        ])->assertOk();
+
+        $rows = $this->getJson($this->contentMenuUrl())
+            ->assertOk()
+            ->assertJsonCount(5, 'data')
+            ->json('data');
+
+        $this->assertEqualsCanonicalizing(
+            [$guides->id, $install->id, $pricing->id, $changelog->id, $about->id],
+            array_keys($rows),
+        );
+        $this->assertSame('en', $rows[$guides->id]['lang']);
+        $this->assertSame($guides->id, $rows[$install->id]['pid']);
+        $this->assertSame('en', $rows[$install->id]['lang']);
+    }
+
+    #[Test]
+    public function it_keeps_the_cached_menu_when_space_changes_leave_the_default_language_alone(): void
+    {
+        $this->actingAs($this->owner);
+
+        $home = $this->createContent('home', $this->pageBlock);
+        $cache = app(ContentMenuCache::class);
+
+        $this->getJson($this->contentMenuUrl())
+            ->assertOk()
+            ->assertJsonPath("data.{$home->id}.lang", 'en');
+        $initialVersion = Cache::get($cache->versionKey($this->space));
+
+        $this->patchJson(route('mgmt.spaces.update', $this->space), [
+            'name' => 'Renamed space',
+        ])->assertOk();
+
+        $this->assertSame($initialVersion, Cache::get($cache->versionKey($this->space)));
+
+        $this->updateSpaceSettings([
+            'default_language' => 'en',
+            'i18n_mode' => 'overlay',
+            'languages' => [],
+            'content_sorting' => false,
+        ])->assertOk();
+
+        $this->assertSame($initialVersion, Cache::get($cache->versionKey($this->space)));
+    }
+
+    #[Test]
     public function tree_moves_return_the_changed_menu_rows(): void
     {
         $this->actingAs($this->owner);
@@ -170,6 +291,17 @@ class ContentMenuControllerTest extends TestCase
         return "/mgmt/v1/spaces/{$this->space->id}/content-menu";
     }
 
+    private function updateSpaceSettings(array $settings)
+    {
+        $response = $this->patchJson(route('mgmt.spaces.update', $this->space), [
+            'settings' => $settings,
+        ]);
+
+        $this->space->refresh();
+
+        return $response;
+    }
+
     private function createBlock(string $slug, string $name, string $type): Block
     {
         return Block::query()->create([
@@ -185,15 +317,18 @@ class ContentMenuControllerTest extends TestCase
         Block $block,
         array $settings = [],
         ?Content $parent = null,
+        string $languageIso = 'en',
+        ?Content $i18nParent = null,
     ): Content {
-        $content = new Content();
+        $content = new Content;
 
         app(CreateContent::class)->execute([
             'block_id' => $block->id,
             'parent_id' => $parent?->id,
             'name' => ucfirst($slug),
             'slug' => $slug,
-            'language_iso' => 'en',
+            'language_iso' => $languageIso,
+            'i18n_parent_id' => $i18nParent?->id,
             'content' => ['title' => ucfirst($slug)],
             'settings' => $settings,
         ], $content, $this->space, $this->owner);

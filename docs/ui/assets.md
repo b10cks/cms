@@ -74,6 +74,10 @@ One image, every crop, the subject always in frame. Instead of uploading a wide 
 
 Click the image to set its **focus point**: the spot that must remain visible whenever the website crops the image into a different shape. A wide header, a square card, and a tall banner all cut the picture differently, and the focus point is what keeps the face in the frame instead of the elbow. [How cropping works](../concepts/image-service.md#crop-modes).
 
+### One use in an entry
+
+**Details** on an asset field in the content editor opens the file for that one use. There you can set a different focus point and different texts (alt text, title, description and your custom fields, per language) for this entry only. Empty fields show the asset's text as a placeholder and use it on the site. The reset button next to a field brings the asset's text back. The library values stay the default for every other use.
+
 ### Posters and thumbnails
 
 A **poster** is the still image shown before a video starts playing. Videos show the frames b10cks grabbed during upload, and clicking one jumps the player to that moment. If none of them is the shot you want, **Upload poster** replaces them with an image of your choosing: a designed title card, a frame from another take, anything. Every website using the video picks up the new poster automatically, with no re-linking. **Remove poster** brings the automatically grabbed frames back.

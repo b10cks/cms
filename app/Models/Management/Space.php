@@ -8,6 +8,7 @@ use App\Http\Resources\Management\SpaceResource;
 use App\Models\Traits\Auditable;
 use App\Models\Traits\HasPurifiedAttributes;
 use App\Models\User;
+use App\Services\Content\ContentMenuCache;
 use CodersCantina\Filter\Filterable;
 use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Concerns\HasUlids;
@@ -18,6 +19,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 
 /**
  * App\Models\Management\Space
@@ -114,6 +116,27 @@ class Space extends GlobalModel
         'settings' => SpaceSettings::class,
         'content_updated_at' => 'datetime',
     ];
+
+    protected static function booted(): void
+    {
+        static::updated(function (Space $space): void {
+            $original = $space->getOriginal('settings');
+            $previousDefaultLanguage = $original instanceof SpaceSettings
+                ? $original->getDefaultLanguage()
+                : data_get($original, 'default_language', 'en');
+
+            if ($previousDefaultLanguage === $space->settings->getDefaultLanguage()) {
+                return;
+            }
+
+            // The content tree picks one row per family based on the default
+            // language. Its payload is cached by query alone, so a default
+            // language change must retire every cached tree for the space.
+            DB::afterCommit(static function () use ($space): void {
+                app(ContentMenuCache::class)->invalidate($space->id);
+            });
+        });
+    }
 
     /**
      * A space slugs against its own default language, not the ambient one —

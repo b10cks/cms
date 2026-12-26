@@ -67,7 +67,7 @@ export function sanitizeSvgBody(body: string): string {
     RETURN_DOM_FRAGMENT: true,
   })
 
-  return fragment.firstElementChild?.innerHTML ?? ''
+  return fragment?.firstElementChild?.innerHTML ?? ''
 }
 
 const SAFE_URL_PROTOCOLS = new Set(['http:', 'https:', 'mailto:', 'tel:'])

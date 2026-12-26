@@ -97,25 +97,27 @@ describe('rendering', () => {
     expect(mountStepper({ linear: false }).attributes('data-linear')).toBeUndefined()
   })
 
-  it('labels each trigger by its title and describes it by its description', () => {
+  it('names each trigger with its title and description exactly once', async () => {
     const wrapper = mountStepper()
-    const trigger = triggers(wrapper)[0]
+    await nextTick()
 
-    expect(trigger.attributes('type')).toBe('button')
-    expect(trigger.attributes('aria-labelledby')).toBe(wrapper.find('h4').attributes('id'))
-    expect(trigger.attributes('aria-describedby')).toBeTruthy()
+    for (const trigger of triggers(wrapper)) {
+      const title = trigger.get('h4').attributes('id')
+      const description = trigger.get('p').attributes('id')
+      expect(trigger.attributes('type')).toBe('button')
+      expect(trigger.attributes('aria-labelledby')).toBe(`${title} ${description}`)
+      expect(trigger.attributes('aria-describedby')).toBeUndefined()
+    }
   })
 
   it('renders a separator between steps but not after the last one', () => {
     expect(mountStepper().findAllComponents(StepperSeparator)).toHaveLength(2)
   })
 
-  it('announces the position in a live region, but counts zero steps on first paint', async () => {
-    // totalStepperItems fills up in onMounted, so the very first render
-    // announces "Step 1 of 0".
+  it('waits for the step count before announcing the position', async () => {
     const wrapper = mountStepper({ modelValue: 2 })
 
-    expect(wrapper.find('[role="status"]').text()).toBe('Step 2 of 0')
+    expect(wrapper.find('[role="status"]').text()).toBe('')
 
     await nextTick()
 

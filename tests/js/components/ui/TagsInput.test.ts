@@ -77,16 +77,16 @@ describe('rendering', () => {
     expect(wrapper.findAll('[data-reka-collection-item] i')).toHaveLength(2)
   })
 
-  it('labels each tag and its delete button by the tag text', async () => {
+  it('identifies the tag its remove button acts on', async () => {
     const wrapper = mountTags({ modelValue: ['vue'] })
     await nextTick()
 
     const textId = wrapper.find('[data-reka-collection-item] span').attributes('id')
     expect(textId).toBeTruthy()
     expect(items(wrapper)[0].attributes('aria-labelledby')).toBe(textId)
-    expect(wrapper.find('[data-reka-collection-item] button').attributes('aria-labelledby')).toBe(
-      textId
-    )
+    const remove = wrapperDelete(wrapper)
+    expect(remove.attributes('aria-label')).toBe('Remove')
+    expect(remove.attributes('aria-describedby')).toBe(textId)
   })
 
   it('keeps the delete buttons out of the tab order', () => {
@@ -165,16 +165,13 @@ describe('adding tags', () => {
     expect(wrapper.emitted('update:modelValue')).toBeUndefined()
   })
 
-  it('adds whitespace verbatim — nothing trims or rejects a blank tag', async () => {
+  it('keeps spaces around a tag but ignores a whitespace-only entry', async () => {
     const wrapper = mountTags()
 
     await addTag(wrapper, '  vue  ')
     await addTag(wrapper, '   ')
 
-    // The host never feeds the value back, so the root's own passive copy is
-    // what accumulates here.
-    expect(wrapper.emitted('update:modelValue')?.[0]).toEqual([['  vue  ']])
-    expect(wrapper.emitted('update:modelValue')?.[1]).toEqual([['  vue  ', '   ']])
+    expect(wrapper.emitted('update:modelValue')).toEqual([[['  vue  ']]])
   })
 
   it('splits on a comma by default', async () => {
