@@ -281,7 +281,6 @@ let pendingPush = Promise.resolve()
 const pushDelivered = (contents: Record<string, unknown>[], patches: ContentPatchEvent[] = []) => {
   const filterHiddenBlocks = currentSpace.value?.settings.filter_hidden_blocks ?? false
   const entry = injectedContent.value
-  const translationLanguage = entry?.i18n_parent_id ? entry.language_iso : null
   // Same fallback as SpaceSettings::getDefaultLanguage().
   const defaultLanguage = currentSpace.value?.settings.default_language ?? 'en'
   const language = entry?.language_iso ?? defaultLanguage
@@ -292,7 +291,6 @@ const pushDelivered = (contents: Record<string, unknown>[], patches: ContentPatc
     const options = {
       filterHiddenBlocks,
       assets,
-      translationLanguage,
       links,
       language,
       defaultLanguage,
