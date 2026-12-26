@@ -83,7 +83,7 @@ Managed hosting for teams that do not want to operate the CMS themselves: [app.b
 
 ## Development Setup
 
-Contributing or hacking on b10cks itself? You need PHP 8.5+, Composer 2.5+, Bun 1.0+, and MySQL 8.0+ (or MariaDB).
+Contributing or hacking on b10cks itself? You need PHP 8.5+, Composer 2.5+, Bun 1.4.5+, and MySQL 8.0+ (or MariaDB).
 
 ```bash
 git clone https://github.com/b10cks/cms.git

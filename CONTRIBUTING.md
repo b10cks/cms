@@ -65,7 +65,7 @@ php artisan key:generate
 php artisan migrate
 ```
 
-You need PHP 8.5+, Composer 2.5+, Bun 1.0+, and MySQL 8.0+ (or MariaDB).
+You need PHP 8.5+, Composer 2.5+, Bun 1.4.5+, and MySQL 8.0+ (or MariaDB).
 
 ### 4. Run the app
 

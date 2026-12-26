@@ -102,7 +102,7 @@ Serve `public/` with your web server of choice, then work through the [configura
 | --- | --- |
 | PHP | 8.5+ (with `bcmath`, `exif`, `gd`/`imagick`, `intl`, `pdo_mysql`, `pcntl`, `zip` extensions) |
 | Database | MySQL 8.0+ / MariaDB (SQLite for space databases via the shared profile) |
-| Node / Bun | Node 20+ and Bun 1.0+ (build-time only, for the admin UI) |
+| Node / Bun | Node 20.19.x or 22.12+ and Bun 1.4.5+ (build-time only, for the admin UI) |
 | Composer | 2.5+ |
 | Redis | Optional — caching and queues at scale (`database` driver works fine) |
 | ffmpeg / libvips | Optional — video previews and fast image processing |
