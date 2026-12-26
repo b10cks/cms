@@ -38,8 +38,10 @@ const { $t } = useI18n()
 
 const localValue = ref<AssetValue[]>([])
 const showAssetPicker = ref(false)
-const showAssetDetails = ref(false)
-const editingAsset = ref<AssetValue | null>(null)
+const editingIndex = ref<number | null>(null)
+const editingAsset = computed(() =>
+  editingIndex.value === null ? null : localValue.value[editingIndex.value]
+)
 const pickerSelection = ref<AssetResource[]>([])
 // Position new assets are inserted at; null appends to the end.
 const insertIndex = ref<number | null>(null)
@@ -145,11 +147,6 @@ const confirmSelection = () => {
   showAssetPicker.value = false
 }
 
-const handleAssetEdit = (asset: AssetValue) => {
-  editingAsset.value = { ...asset }
-  showAssetDetails.value = true
-}
-
 const handleAssetDelete = (index: number) => {
   if (!localValue.value[index]) return
 
@@ -174,24 +171,12 @@ const handleAssetSelectForReplace = (asset: AssetResource) => {
   showAssetPicker.value = false
 }
 
-const handleAssetDetailsUpdate = (updatedAsset: AssetValue) => {
-  const index = localValue.value.findIndex((a) => a.id === updatedAsset.id)
-  if (index !== -1) {
-    localValue.value[index] = { ...updatedAsset }
-    updateValue()
-  }
-}
+const handleAssetDetailsUpdate = ({ data }: AssetResource) => {
+  if (editingIndex.value === null || !editingAsset.value) return
 
-const closeAssetDetails = () => {
-  showAssetDetails.value = false
-  editingAsset.value = null
-}
-
-const editingAssetResource = computed(() => editingAsset.value as unknown as AssetResource | null)
-
-const handleAssetDetailsDialogUpdate = (asset: AssetResource) => {
-  handleAssetDetailsUpdate(asset as unknown as AssetValue)
-  closeAssetDetails()
+  localValue.value[editingIndex.value] = { ...editingAsset.value, data }
+  editingIndex.value = null
+  updateValue()
 }
 
 const handleFolderChange = (folderId: string | null) => {
@@ -227,7 +212,7 @@ const handleFolderChange = (folderId: string | null) => {
       >
         <div
           v-for="(asset, index) in localValue"
-          :key="asset.id"
+          :key="`${asset.id}-${index}`"
           data-asset-row
           class="group relative mb-2 flex min-w-0 items-center gap-3 rounded-lg border border-border bg-card p-2 transition-colors duration-100 hover:border-border-strong"
         >
@@ -261,7 +246,7 @@ const handleFolderChange = (folderId: string | null) => {
               class="row-action"
               :aria-label="$t('labels.assetField.details')"
               :title="$t('labels.assetField.details')"
-              @click.stop="handleAssetEdit(asset)"
+              @click.stop="editingIndex = index"
             >
               <Icon name="lucide:sliders-horizontal" />
             </button>
@@ -365,14 +350,14 @@ const handleFolderChange = (folderId: string | null) => {
     </Dialog>
 
     <AssetDetailsDialog
-      v-if="editingAsset && showAssetDetails"
-      :asset="editingAssetResource"
+      v-if="editingAsset"
+      :asset="editingAsset as unknown as AssetResource"
       :folder-id="null"
       :space-id="spaceId"
       :read-only="props.readOnly"
       mode="reduced"
-      @close="closeAssetDetails"
-      @update:asset="handleAssetDetailsDialogUpdate"
+      @close="editingIndex = null"
+      @update:asset="handleAssetDetailsUpdate"
     />
   </div>
 </template>

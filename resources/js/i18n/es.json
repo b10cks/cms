@@ -630,7 +630,7 @@
         "defaultAction": "Haz clic en la imagen para definir otro para este contenido.",
         "noneAction": "Haz clic en la imagen para definir uno para este contenido.",
         "dimensions": "Dimensiones",
-        "libraryHint": "El nombre, las etiquetas, los metadatos y el punto de enfoque predeterminado se editan en la biblioteca de recursos."
+        "libraryHint": "El nombre, las etiquetas, los textos predeterminados y el punto de enfoque predeterminado se editan en la biblioteca de recursos."
       },
       "usageFields": {
         "title": "Textos en este contenido",

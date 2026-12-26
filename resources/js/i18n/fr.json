@@ -630,7 +630,7 @@
         "defaultAction": "Cliquez sur l'image pour en définir un autre pour ce contenu.",
         "noneAction": "Cliquez sur l'image pour en définir un pour ce contenu.",
         "dimensions": "Dimensions",
-        "libraryHint": "Le nom, les tags, les métadonnées et le point de mise au point par défaut se modifient dans la médiathèque."
+        "libraryHint": "Le nom, les tags, les textes par défaut et le point de mise au point par défaut se modifient dans la médiathèque."
       },
       "usageFields": {
         "title": "Textes dans ce contenu",

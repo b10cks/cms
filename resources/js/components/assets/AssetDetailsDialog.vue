@@ -1110,6 +1110,7 @@ const restoreVersionWithConfirm = async (version: AssetVersionResource) => {
               :key="`usage-${selectedLanguage}-${field.key}`"
               :model-value="getFieldValue(field.key)"
               :placeholder="usageFieldFallback(field.key)"
+              :input-class="!props.readOnly && getFieldValue(field.key) ? 'pr-10' : ''"
               :label="String(field.label)"
               :name="field.key"
               :disabled="props.readOnly"
