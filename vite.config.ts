@@ -119,8 +119,8 @@ export default defineConfig(({ mode }) => {
         'prosemirror-schema-list',
       ],
     },
-    css: {
-      devSourcemap: true,
+    dev: {
+      sourcemap: true,
     },
     server: {
       port: 3000,
