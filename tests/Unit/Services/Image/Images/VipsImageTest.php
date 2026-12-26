@@ -62,6 +62,20 @@ class VipsImageTest extends TestCase
     }
 
     #[Test]
+    public function smart_fit_keeps_a_subject_near_the_edge_of_a_panorama(): void
+    {
+        $this->skipWhenVipsIsUnavailable();
+
+        $source = VipsImageLib::black(1200, 400)->insert(VipsImageLib::black(100, 100)->add(255), 50, 150);
+        $image = new VipsImage($source);
+
+        $fitted = $image->smartFit(200, 200);
+
+        $this->assertSame([200, 200], [$fitted->getWidth(), $fitted->getHeight()]);
+        $this->assertGreaterThan(10, $fitted->getResource()->avg());
+    }
+
+    #[Test]
     public function it_can_smart_fit_images_to_larger_dimensions(): void
     {
         $this->skipWhenVipsIsUnavailable();

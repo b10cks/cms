@@ -11,9 +11,6 @@ use Jcupitt\Vips\Interesting;
 
 class VipsImage implements ImageInterface
 {
-    /** How much longer than the target the region smartcrop chooses from may be. */
-    private const float SMART_CROP_SLACK = 2.0;
-
     public function __construct(
         private VipsImageLib $image
     )
@@ -79,18 +76,26 @@ class VipsImage implements ImageInterface
             ));
         }
 
-        // smartcrop scans the image more than once, which a streamed source
-        // does not allow. The copy is of the resized image, which the slack
-        // keeps at most SMART_CROP_SLACK times the target.
-        $region = $this->coverRegion($width, $height, 0.5, 0.5, self::SMART_CROP_SLACK);
-        $source = $this->image->crop(...$region);
-        $scale = max($width / $source->width, $height / $source->height);
-        $resized = $source->resize($scale)->copyMemory();
-        $cropped = $resized->smartcrop($width, $height, [
-            'interesting' => Interesting::ATTENTION,
-        ]);
+        // A streamed source can only be read once. Keep the entire frame for
+        // smartcrop, but budget two output frames for its in-memory copy.
+        $sourceWidth = $this->getWidth();
+        $sourceHeight = $this->getHeight();
+        $budget = 2 * $width * $height;
+        $scale = min(
+            1.0,
+            max($width / $sourceWidth, $height / $sourceHeight),
+            sqrt($budget / ($sourceWidth * $sourceHeight)),
+            $budget / max($sourceWidth, $sourceHeight), // A strip stays at least one pixel wide.
+        );
+        $preview = $this->image->resize($scale)->copyMemory();
+        $cropScale = min($preview->width / $width, $preview->height / $height);
+        $cropped = $preview->smartcrop(
+            max(1, (int) round($width * $cropScale)),
+            max(1, (int) round($height * $cropScale)),
+            ['interesting' => Interesting::ATTENTION],
+        );
 
-        return new static($cropped);
+        return new static($cropped->thumbnail_image($width, ['height' => $height, 'size' => 'force']));
     }
 
     public function fitFocus(float $focusX, float $focusY, int $width, int $height): ImageInterface
@@ -231,19 +236,18 @@ class VipsImage implements ImageInterface
 
     /**
      * The largest source region with the target's aspect ratio, centred on
-     * the focus (0 to 1 on each axis) as far as the edges allow. A slack
-     * above 1 lets the overflowing axis keep that many times more.
+     * the focus (0 to 1 on each axis) as far as the edges allow.
      *
      * @return array{0: int, 1: int, 2: int, 3: int} left, top, width, height
      */
-    private function coverRegion(int $width, int $height, float $focusX, float $focusY, float $slack = 1.0): array
+    private function coverRegion(int $width, int $height, float $focusX, float $focusY): array
     {
         $sourceWidth = $this->image->width;
         $sourceHeight = $this->getHeight();
         $scale = max($width / $sourceWidth, $height / $sourceHeight);
 
-        $regionWidth = max(1, min($sourceWidth, (int) round($width * $slack / $scale)));
-        $regionHeight = max(1, min($sourceHeight, (int) round($height * $slack / $scale)));
+        $regionWidth = max(1, min($sourceWidth, (int) round($width / $scale)));
+        $regionHeight = max(1, min($sourceHeight, (int) round($height / $scale)));
 
         $left = (int) round($focusX * $sourceWidth - $regionWidth / 2);
         $top = (int) round($focusY * $sourceHeight - $regionHeight / 2);
