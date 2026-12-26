@@ -8,6 +8,7 @@ import { Textarea } from '~/components/ui/textarea'
 
 const props = defineProps<{
   open: boolean
+  canWrite: boolean
   loading?: boolean
   noteToEdit?: ProviderNote | null
 }>()
@@ -63,7 +64,7 @@ const initializeForm = () => {
 }
 
 const handleSubmit = () => {
-  if (!isValid.value) {
+  if (!props.canWrite || !isValid.value) {
     return
   }
 
@@ -172,6 +173,11 @@ watch(
       </div>
 
       <DialogFooter>
+        <span
+          v-if="!canWrite"
+          class="self-center text-sm text-muted"
+          >{{ t('providerConsole.elevateFirst') }}</span
+        >
         <Button
           variant="outline"
           :disabled="loading"
@@ -180,7 +186,7 @@ watch(
           {{ t('actions.cancel') }}
         </Button>
         <Button
-          :disabled="!isValid || loading"
+          :disabled="!canWrite || !isValid || loading"
           @click="handleSubmit"
         >
           {{

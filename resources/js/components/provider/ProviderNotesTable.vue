@@ -22,6 +22,7 @@ import { safeHref } from '~/lib/sanitize'
 
 import ProviderNoteDialog from './ProviderNoteDialog.vue'
 
+const props = defineProps<{ canWrite: boolean }>()
 const { formatRelativeTime } = useFormat()
 const { t } = useI18n()
 const { alert } = useAlertDialog()
@@ -54,6 +55,8 @@ const resolveNoteIcon = (icon?: string | null) => {
 }
 
 const openCreateDialog = () => {
+  if (!props.canWrite) return
+
   noteToEdit.value = null
   noteDialogOpen.value = true
 }
@@ -103,7 +106,7 @@ const handleDelete = async (note: ProviderNote) => {
     }
   )
 
-  if (!confirmed) {
+  if (!confirmed || !props.canWrite) {
     return
   }
 
@@ -197,11 +200,15 @@ defineExpose({
               </TableCell>
 
               <TableCell class="align-top">
-                <div class="flex items-center justify-end gap-1">
+                <div
+                  class="flex items-center justify-end gap-1"
+                  :title="canWrite ? undefined : t('providerConsole.elevateFirst')"
+                >
                   <Button
                     variant="ghost"
                     size="icon"
                     class="h-8 w-8"
+                    :disabled="!canWrite"
                     @click="openEditDialog(note)"
                   >
                     <Icon name="lucide:pencil" />
@@ -209,7 +216,10 @@ defineExpose({
                   </Button>
 
                   <DropdownMenu>
-                    <DropdownMenuTrigger as-child>
+                    <DropdownMenuTrigger
+                      as-child
+                      :disabled="!canWrite"
+                    >
                       <Button
                         variant="ghost"
                         size="icon"
@@ -219,7 +229,10 @@ defineExpose({
                       </Button>
                     </DropdownMenuTrigger>
 
-                    <DropdownMenuContent align="end">
+                    <DropdownMenuContent
+                      v-if="canWrite"
+                      align="end"
+                    >
                       <DropdownMenuItem @click="openEditDialog(note)">
                         <Icon
                           name="lucide:pencil"
@@ -256,6 +269,7 @@ defineExpose({
 
     <ProviderNoteDialog
       :open="noteDialogOpen"
+      :can-write="canWrite"
       :loading="isNoteDialogSubmitting"
       :note-to-edit="noteToEdit"
       @update:open="handleNoteDialogOpenChange"
