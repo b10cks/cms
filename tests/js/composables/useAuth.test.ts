@@ -101,13 +101,10 @@ describe('loadUser', () => {
     expect(auth.user.value?.firstname).toBe('Grace')
   })
 
-  it('identifies the user in posthog', async () => {
+  it('identifies the user in posthog by id only', async () => {
     await auth.loadUser()
 
-    expect(identify).toHaveBeenCalledWith('user-1', {
-      email: 'ada@b10cks.test',
-      name: 'Ada Lovelace',
-    })
+    expect(identify).toHaveBeenCalledWith('user-1')
   })
 
   it('clears the user on a 401 without logging it — a logged-out probe is expected', async () => {

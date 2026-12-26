@@ -157,10 +157,7 @@ export function useAuth() {
       user.value = response.data
       globalSessionExpired.value = false
 
-      getPosthog().identify(user.value.id, {
-        email: user.value.email,
-        name: `${user.value.firstname} ${user.value.lastname}`,
-      })
+      getPosthog().identify(user.value.id)
     } catch (err: any) {
       const { status } = parseErrorResponse(err)
       user.value = null

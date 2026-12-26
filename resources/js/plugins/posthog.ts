@@ -58,7 +58,9 @@ export async function installPosthog(app: App) {
   try {
     const { default: client } = await import('posthog-js')
     client.init(config.public.posthog.key, {
-      api_host: config.public.posthog.host || 'https://app.posthog.com',
+      api_host: config.public.posthog.host || 'https://eu.i.posthog.com',
+      // No cookie, no localStorage: the identity lives only for the page load.
+      persistence: 'memory',
       capture_pageview: 'history_change',
       capture_pageleave: true,
       // Autocaptures window.onerror and unhandled promise rejections.
