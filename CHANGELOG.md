@@ -3,6 +3,77 @@
 All notable changes to b10cks are documented here.
 Commits follow the [Gitmoji](https://gitmoji.dev/) convention.
 
+## [v2026.12.26-65f62646] — 2026-12-26
+
+- 🐛 Require elevation before editing provider notes
+- 🐛 Keep edge subjects in bounded smart crops
+- 🐛 Let self-hosted VitePress pages load their static scripts
+- 🐛 Send new users straight to the space or team they joined by invite
+- 🐛 Separate the namespace and viewBox in the notifications SVG
+- 🔧 Upgrade css-select to keep its default DOM adapter working
+- 🔒️ Clear the development dependency advisories with stable releases
+- 🔧 Keep css.devSourcemap for Tailwind 4.3
+- 🔧 Keep dev source maps enabled with Vite 8.4
+- ⬆️ Update PHP dependencies to clear Composer advisories
+- ⬆️ Update frontend dependencies and adapt to Reka UI and DOMPurify
+- ⬆️ Update six pinned actions for tests, releases and ECS deploys
+- 🐛 Resolve per-use asset texts in live preview the same way as delivery
+- 🐛 Keep gallery text and focus edits on the selected use of an image
+- 🐛 Refresh the content menu when the default language changes
+- 📝 Document per-use asset texts in delivery and the editor
+- ✨ Edit alt, title and description for one use of an asset
+- 🐛 Let an asset field's own texts win over the asset's in delivery
+- Bump nesbot/carbon from 3.15.1 to 3.15.2
+- Bump actions/setup-node from 7.1.0 to 7.2.0
+- Bump softprops/action-gh-release from 3.0.4 to 3.0.5
+- 🔒️ Keep PostHog in memory and identify by user id only
+- Address Opus review findings on security hardening branch
+- 📝 Record the security hardening pass and its production steps
+- ✅ Expect classification options to stay out of the space update
+- 🚨 Check return path characters without a control-character regex
+- 🔒 Let REVERB_ALLOWED_ORIGINS restrict which sites open a socket
+- 🔒 Keep the DB password out of the healthcheck and tokens out of Caddy logs
+- 🔒 Match plain TRUSTED_HOSTS entries as whole hostnames
+- 🔒 Read a delivery dimension as one key, not a data_get path
+- 🔒 Give MCP sub-requests the caller's address and restore the space context
+- 🔒 Give a restored asset version a sanitized storage key
+- 🔒 Report failures in team, member and asset version endpoints instead of echoing them
+- 🔒 Require content.manage and a bounded string to rename a content version
+- 🔒 Scope backups and migrations to their space, keep backup passwords out of audits
+- 🔒 Stop suspended accounts at social and SAML sign-in, tighten return paths
+- 🔒 Keep an impersonating operator from revoking the user's tokens or social links
+- 🔒 Load uploaded XLIFF without network access or a doctype
+- 🔒 Answer the password reset form the same for every address
+- 🔒 Run only console scripts that carry the request's nonce
+- 🔒 Keep drafts inside the configured preview origins
+- 🔒 Gate AI usage and costly endpoints behind abilities, limits and caps
+- 🔒 Reject malformed delivery tokens as unknown and compare them exactly
+- 🔒 Bound delivery filters: flat sorts, capped lists, literal LIKE, string guards
+- 🔒 Check space membership before route binding and sessions on web routes
+- 🔒 End access at its date and invalidate ancestor teams with a tree
+- 🔒 Require an elevated root outside impersonation to write provider notes
+- 🔒 Pass step outputs to the deploy notification through env
+- 🔒 Drop SMIL, feImage, style and external url() references from icons
+- 🔒 Validate Iconify colours and encode the CSS data URL in full
+- 🔒 Bound ilum transformations: crop before scaling, cap outputs and sources
+- 🔒 Keep drafts, versions and delivery errors out of the CDN
+- 🔒 Stop member managers from raising their own space role
+- 🔒 Keep automation secrets out of logs and stored execution errors
+- 🔒 Compare one-time sign-in codes as strings in constant time
+- 🔒 Ask for the second factor before 2FA is disabled or its codes rotated
+- 🔒 Store only validated settings for a new space and bind its slug check
+- 📝 Record the Stripe release, the CloudFront fix and the blocked SDK updates
+- Bump softprops/action-gh-release from 3.0.3 to 3.0.4
+- Bump docker/login-action from 4.7.0 to 4.8.0
+- 📝 Record the round 4 follow-ups branch
+- 🔒 Ship the webhost package without a trust-all proxy and the public storage link
+- 🔒 Enforce a delivery token's execution limit without usage tracking
+- 🔒 Keep action config and execution results from users who may only trigger
+- 🔒 Require invite rights to send a payment request to a non-member
+- 🔒 Check a role's abilities, not only its level, before assigning it
+- 🔒 Require a team and the create policy for new spaces
+- 🔒 Ask for a second factor before a root elevation and stop minting operator tokens
+
 ## [v2026.12.7-b650cbda] — 2026-12-7
 
 - 📝 Describe the Stripe setup without account and price ids
