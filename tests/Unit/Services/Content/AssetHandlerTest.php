@@ -83,6 +83,45 @@ class AssetHandlerTest extends TestCase
     }
 
     #[Test]
+    public function a_non_empty_usage_field_wins_and_empty_ones_fall_back_to_the_asset(): void
+    {
+        $result = (new AssetHandler)->replaceContentAssets([], [
+            'type' => 'asset',
+            'id' => 'asset-01',
+            'data' => ['fields' => ['_default' => ['alt' => 'Usage alt', 'title' => '', 'description' => null]]],
+        ], collect([$this->assetWithFields([
+            '_default' => ['alt' => 'Asset alt', 'title' => 'Asset title', 'description' => 'Asset description'],
+        ])]));
+
+        $this->assertSame('Usage alt', $result['data']['alt']);
+        $this->assertSame('Asset title', $result['data']['title']);
+        $this->assertSame('Asset description', $result['data']['description']);
+        $this->assertArrayNotHasKey('fields', $result['data']);
+    }
+
+    #[Test]
+    public function usage_fields_follow_the_language_chain_before_the_asset(): void
+    {
+        $handler = new AssetHandler;
+        $asset = $this->assetWithFields([
+            '_default' => ['alt' => 'Asset alt', 'title' => 'Asset title'],
+            'de' => ['alt' => 'Asset Alt', 'title' => 'Asset Titel'],
+        ]);
+        $node = ['type' => 'asset', 'id' => 'asset-01', 'data' => ['fields' => [
+            '_default' => ['alt' => 'Usage alt'],
+            'de' => ['alt' => '', 'title' => 'Verwendungstitel'],
+        ]]];
+
+        $austrian = $handler->replaceContentAssets(['de-at', 'de'], $node, collect([$asset]));
+        $default = $handler->replaceContentAssets([], $node, collect([$asset]));
+
+        $this->assertSame('Usage alt', $austrian['data']['alt']);
+        $this->assertSame('Verwendungstitel', $austrian['data']['title']);
+        $this->assertSame('Usage alt', $default['data']['alt']);
+        $this->assertSame('Asset title', $default['data']['title']);
+    }
+
+    #[Test]
     public function it_extracts_assets_from_a_root_level_asset_payload(): void
     {
         $handler = new AssetHandler;
@@ -260,5 +299,18 @@ class AssetHandlerTest extends TestCase
         // Only whitelisted metadata keys are delivered with content.
         $this->assertArrayNotHasKey('exif', $payload['metadata']);
         $this->assertArrayNotHasKey('palette', $payload['metadata']);
+    }
+
+    private function assetWithFields(array $fields): Asset
+    {
+        $asset = new class extends Asset
+        {
+            public function getUrl(): ?string
+            {
+                return null;
+            }
+        };
+
+        return $asset->forceFill(['id' => 'asset-01', 'metadata' => [], 'data' => ['fields' => $fields]]);
     }
 }

@@ -630,7 +630,12 @@
         "defaultAction": "Bu içerik için farklı bir nokta ayarlamak üzere görsele tıklayın.",
         "noneAction": "Bu içerik için bir nokta ayarlamak üzere görsele tıklayın.",
         "dimensions": "Boyutlar",
-        "libraryHint": "Ad, etiketler, meta veriler ve varsayılan odak noktası varlık kütüphanesinde düzenlenir."
+        "libraryHint": "Ad, etiketler, varsayılan metinler ve varsayılan odak noktası varlık kütüphanesinde düzenlenir."
+      },
+      "usageFields": {
+        "title": "Bu içerikteki metinler",
+        "hint": "Boş bırakılan alanlar, yer tutucu olarak gösterilen varlık metinlerini kullanır.",
+        "reset": "Varlığın metnini kullan"
       },
       "resetFocusPoint": "Varsayılan Odak Noktasına Sıfırla",
       "fileTypes": {

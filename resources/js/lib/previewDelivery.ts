@@ -25,11 +25,6 @@ export type DeliveryOptions = {
   filterHiddenBlocks: boolean
   /** Library assets by id. An asset value without one stays as stored. */
   assets: ReadonlyMap<string, AssetResource>
-  /**
-   * Language of a translated entry, whose asset fields win over `_default`.
-   * Null for the canonical entry, which only gets `_default`.
-   */
-  translationLanguage: string | null
   /** Link targets by content id. A link without one stays as stored. */
   links: ReadonlyMap<string, LinkTarget>
   /** Language the preview requests; links resolve to the target's row in it. */
@@ -72,17 +67,17 @@ const recordAt = (record: Record<string, unknown>, key: string | null): Record<s
   return isRecord(value) ? value : {}
 }
 
-/**
- * An asset value as delivered: library url, file and metadata, the library's
- * metadata fields (alt, description, …) over the usage's own data, and the
- * usage focus over the library focus.
- */
+const nonEmptyFields = (fields: Record<string, unknown>) =>
+  Object.fromEntries(Object.entries(fields).filter(([, value]) => value != null && value !== ''))
+
+/** Per-use texts and focus override the library defaults, as in AssetHandler. */
 function deliverAsset(
   value: Record<string, unknown>,
   asset: AssetResource,
   translationLanguage: string | null
 ): Record<string, unknown> {
-  const usage = recordAt(value, 'data')
+  const { fields: overrides, ...usage } = recordAt(value, 'data')
+  const usageFields = isRecord(overrides) ? overrides : {}
   const fields = recordAt(asset.data, 'fields')
   const metadata = isRecord(asset.metadata) ? asset.metadata : {}
 
@@ -93,6 +88,8 @@ function deliverAsset(
       ...usage,
       ...recordAt(fields, '_default'),
       ...recordAt(fields, translationLanguage),
+      ...nonEmptyFields(recordAt(usageFields, '_default')),
+      ...nonEmptyFields(recordAt(usageFields, translationLanguage)),
       // A usage that dropped its focus key falls back to the library focus.
       focus: 'focus' in usage ? usage.focus : (asset.data.focus ?? null),
     },
@@ -162,7 +159,10 @@ function deliver(value: unknown, options: DeliveryOptions): unknown {
   if (isInternalLink(value) || isInternalLinkMark(value)) return deliverLink(copy, options)
   const asset = isAssetValue(value) ? options.assets.get(value.id) : undefined
 
-  return asset ? deliverAsset(copy, asset, options.translationLanguage) : copy
+  if (!asset) return copy
+
+  const language = options.language === options.defaultLanguage ? null : options.language
+  return deliverAsset(copy, asset, language)
 }
 
 /**

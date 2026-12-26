@@ -630,7 +630,12 @@
         "defaultAction": "Click on the image to set a different one for this content.",
         "noneAction": "Click on the image to set one for this content.",
         "dimensions": "Dimensions",
-        "libraryHint": "Name, tags, metadata and the default focus point are edited in the asset library."
+        "libraryHint": "Name, tags, default texts and the default focus point are edited in the asset library."
+      },
+      "usageFields": {
+        "title": "Texts in this content",
+        "hint": "Fields left empty use the asset's texts, shown as placeholders.",
+        "reset": "Use the asset's text"
       },
       "resetFocusPoint": "Reset to Default Focus Point",
       "fileTypes": {
