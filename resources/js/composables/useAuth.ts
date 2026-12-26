@@ -40,6 +40,11 @@ interface AuthResponse {
   expires_in?: number
 }
 
+interface RegisterResponse {
+  /** Set when the signup accepted an invite. */
+  invite: { space_id: string | null; team_id: string | null } | null
+}
+
 interface ParsedError {
   status?: number
   errorCode?: string
@@ -369,6 +374,11 @@ export function useAuth() {
     }
   }
 
+  /**
+   * Registers and signs in. A signup with an invite accepts it server-side, so
+   * it lands in the granted space or team; the `return` query would point back
+   * at an invite page that is no longer pending.
+   */
   const register = async (payload: RegisterPayload): Promise<boolean> => {
     isLoading.value = true
     error.value = null
@@ -376,11 +386,16 @@ export function useAuth() {
     try {
       const { api } = await import('~/api')
       await ensureCsrfCookie()
-      await api.client.post<AuthResponse>('/auth/v1/register', payload)
+      const { invite } = await api.client.post<RegisterResponse>('/auth/v1/register', payload)
 
       return await handleAuthResponse(() => {
-        const currentRoute = router.currentRoute.value
-        router.push(safeReturnPath(currentRoute.query.return))
+        router.push(
+          invite?.space_id
+            ? `/${invite.space_id}`
+            : invite?.team_id
+              ? `/teams/${invite.team_id}`
+              : safeReturnPath(router.currentRoute.value.query.return)
+        )
       })
     } catch (err: any) {
       const parsedError = parseErrorResponse(err)

@@ -79,6 +79,12 @@ class RegisterController extends Controller
                     'email' => $user->email,
                     'name' => $user->display_name,
                 ],
+                // The invite was accepted above, so the client can go straight
+                // to what it grants instead of back to the invite page.
+                'invite' => $invite ? [
+                    'space_id' => $invite->space_id,
+                    'team_id' => $invite->team_id,
+                ] : null,
             ], 201);
         } catch (ValidationException $e) {
             throw $e;

@@ -11,9 +11,7 @@ import { digest } from '~/lib/utils'
 import { InviteStatus } from '~/types/invites.d'
 
 const route = useRoute()
-const router = useRouter()
 const { register } = useAuth()
-const { selectTeam } = useGlobalTeam()
 const { usePublicInviteQuery } = useInvites()
 const { t } = useI18n()
 
@@ -102,25 +100,11 @@ const emailMismatch = computed(() => {
 })
 
 const handleSignup = async () => {
-  const didRegister = await register({
+  await register({
     ...formData.value,
     invite_id: hasPendingInvite.value ? formData.value.invite_id || undefined : undefined,
     invite_token: hasPendingInvite.value ? formData.value.invite_token || undefined : undefined,
   })
-
-  if (!didRegister) {
-    return
-  }
-
-  if (publicInvite.value?.space?.id) {
-    router.push(`/${publicInvite.value.space.id}`)
-    return
-  }
-
-  if (publicInvite.value?.team?.id) {
-    selectTeam(publicInvite.value.team.id)
-    router.push(`/teams/${publicInvite.value.team.id}`)
-  }
 }
 </script>
 

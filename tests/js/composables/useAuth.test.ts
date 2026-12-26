@@ -418,11 +418,22 @@ describe('register', () => {
   }
 
   it('registers, loads the user and redirects', async () => {
+    post.mockResolvedValue({ invite: null })
+
     expect(await auth.register(payload)).toBe(true)
 
     expect(post).toHaveBeenCalledWith('/auth/v1/register', payload)
     expect(auth.user.value).toEqual(user())
     expect(push).toHaveBeenCalledWith('/')
+  })
+
+  it('honours the return query without an invite', async () => {
+    currentRoute.value = { query: { return: '/spaces/space-1' }, meta: {}, fullPath: '/login/signup' }
+    post.mockResolvedValue({ invite: null })
+
+    await auth.register(payload)
+
+    expect(push).toHaveBeenCalledWith('/spaces/space-1')
   })
 
   it('does not push a protocol-relative return query', async () => {
@@ -431,6 +442,23 @@ describe('register', () => {
     await auth.register(payload)
 
     expect(push).toHaveBeenCalledWith('/')
+  })
+
+  it.each([
+    [{ space_id: 'space-1', team_id: null }, '/space-1'],
+    [{ space_id: null, team_id: 'team-1' }, '/teams/team-1'],
+  ])('lands in what an accepted invite grants, not the stale invite page', async (invite, path) => {
+    currentRoute.value = {
+      query: { return: '/invites/invite-1?invite_token=t' },
+      meta: {},
+      fullPath: '/login/signup',
+    }
+    post.mockResolvedValue({ invite })
+
+    await auth.register(payload)
+
+    expect(push).toHaveBeenCalledTimes(1)
+    expect(push).toHaveBeenCalledWith(path)
   })
 
   it('reports a taken email address for a 409', async () => {
