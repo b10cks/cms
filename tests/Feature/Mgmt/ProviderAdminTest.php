@@ -89,6 +89,10 @@ class ProviderAdminTest extends TestCase
         $rootUser = User::factory()->create(['is_root' => true]);
         $this->actingAs($rootUser);
 
+        // Root without an elevation reads but does not write.
+        $this->postJson(route('mgmt.notes.store'), ['title' => 'Not yet'])->assertForbidden();
+        $this->elevate($rootUser);
+
         $createResponse = $this->postJson(route('mgmt.notes.store'), [
             'title' => 'Deployment checklist',
             'icon' => 'lucide:rocket',

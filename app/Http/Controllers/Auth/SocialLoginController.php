@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Auth;
 
 use App\Actions\Invite\AcceptInvite;
+use App\Exceptions\AccountSuspendedException;
 use App\Actions\User\CreateUser;
 use App\Models\Management\Invite;
 use App\Models\User;
@@ -233,13 +234,16 @@ class SocialLoginController extends AuthController
             ->where('external_id', $externalId)
             ->first();
 
-        if ($socialLink) {
-            return $this->acceptPendingInvite($socialLink->user, $request);
+        $user = $socialLink ? $socialLink->user : User::query()->where('email', $email)->first();
+
+        // Before an invite is accepted or a link created on its behalf.
+        if ($user?->isSuspended()) {
+            throw new AccountSuspendedException;
         }
 
-        $user = User::query()
-            ->where('email', $email)
-            ->first();
+        if ($socialLink) {
+            return $this->acceptPendingInvite($user, $request);
+        }
 
         if ($user) {
             // Adopting an existing account on a bare email match is a
@@ -435,19 +439,6 @@ class SocialLoginController extends AuthController
     private function rawUser(SocialiteUser $socialUser): array
     {
         return method_exists($socialUser, 'getRaw') ? $socialUser->getRaw() : [];
-    }
-
-    private function safeReturnPath(mixed $returnPath): string
-    {
-        if (! is_string($returnPath) || $returnPath === '' || ! str_starts_with($returnPath, '/')) {
-            return '/';
-        }
-
-        if (str_starts_with($returnPath, '//')) {
-            return '/';
-        }
-
-        return $returnPath;
     }
 
     private function loginPath(Request $request, array $query): string

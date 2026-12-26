@@ -2,6 +2,7 @@
 
 namespace App\Http\Filters\Api;
 
+use App\Http\Filters\Api\Concerns\BoundsDeliveryFilters;
 use App\Models\Space\Block;
 use CodersCantina\Filter\AdvancedFilter;
 use Illuminate\Support\Str;
@@ -20,6 +21,8 @@ use Illuminate\Support\Str;
  */
 class ContentFilter extends AdvancedFilter
 {
+    use BoundsDeliveryFilters;
+
     protected array $sortableColumns = ['position', 'published_at', 'updated_at', 'created_at'];
 
     /**
@@ -248,7 +251,11 @@ class ContentFilter extends AdvancedFilter
      */
     public function canonical_id($value)
     {
-        [$operator, $filterValue] = $this->parseOperatorAndValue(is_string($value) ? $value : 'eq:'.$value);
+        if ($this->matchesNothingUnlessString($value)) {
+            return;
+        }
+
+        [$operator, $filterValue] = $this->parseOperatorAndValue($value);
 
         if ($operator === 'in') {
             $ids = $this->parseArrayValue($filterValue);
@@ -287,7 +294,11 @@ class ContentFilter extends AdvancedFilter
      */
     public function canonical_parent_id($value)
     {
-        [$operator, $filterValue] = $this->parseOperatorAndValue(is_string($value) ? $value : 'eq:'.$value);
+        if ($this->matchesNothingUnlessString($value)) {
+            return;
+        }
+
+        [$operator, $filterValue] = $this->parseOperatorAndValue($value);
 
         $this->builder->whereIn('contents.parent_id', function ($query) use ($operator, $filterValue) {
             $query->select('id')
@@ -385,7 +396,23 @@ class ContentFilter extends AdvancedFilter
 
     private function matchesNothingUnlessAscii(mixed $value): bool
     {
-        if (! \is_string($value) || Str::isAscii($value)) {
+        if ($this->matchesNothingUnlessString($value)) {
+            return true;
+        }
+
+        if (Str::isAscii($value)) {
+            return false;
+        }
+
+        $this->builder->whereRaw('1 = 0');
+
+        return true;
+    }
+
+    /** A single-value filter given an array matches nothing instead of failing. */
+    private function matchesNothingUnlessString(mixed $value): bool
+    {
+        if (\is_string($value)) {
             return false;
         }
 

@@ -287,7 +287,7 @@ class IconifyTest extends TestCase
         $css = $this->get($this->url('/b10cks.css?token=iconify-token&icons=themed'))->getContent();
 
         // currentColor must be replaced with black inside the embedded SVG data URL
-        $this->assertStringContainsString('stroke=\'black\'', $css);
+        $this->assertStringContainsString('stroke=\'black\'', rawurldecode($css));
         // The data URL itself must not contain currentColor (background-color: currentColor in the rule is fine)
         preg_match('/url\("([^"]+)"\)/', $css, $m);
         $this->assertNotEmpty($m[1], 'Expected a data URL in CSS');
@@ -305,7 +305,48 @@ class IconifyTest extends TestCase
 
         $css = $this->get($this->url('/b10cks.css?token=iconify-token&icons=themed2&color=red'))->getContent();
 
-        $this->assertStringContainsString('stroke=\'red\'', $css);
+        $this->assertStringContainsString('stroke=\'red\'', rawurldecode($css));
+    }
+
+    #[Test]
+    public function a_color_that_could_break_out_of_css_or_svg_is_refused(): void
+    {
+        foreach (['red;}body{background:red', 'red")', "red'/><script>", str_repeat('a', 65)] as $color) {
+            $query = http_build_query(['token' => 'iconify-token', 'icons' => 'home', 'color' => $color]);
+            $this->get($this->url('/b10cks.css?'.$query))->assertStatus(400);
+            $this->get($this->url('/b10cks/home.svg?'.$query))->assertStatus(400);
+        }
+
+        $this->get($this->url('/b10cks.css?token=iconify-token&icons=home&color[]=red'))->assertStatus(400);
+        $this->get($this->url('/b10cks.css?token=iconify-token&icons=home&color='.urlencode('rgb(10, 20, 30)')))->assertOk();
+    }
+
+    #[Test]
+    public function the_css_data_url_cannot_end_its_url_or_rule(): void
+    {
+        Icon::factory()->create([
+            'key'  => 'tricky',
+            'body' => "<path d=\"M0 0\"/><text>)}\n\\ 100% #x</text>",
+            'width' => 24, 'height' => 24,
+        ]);
+
+        $css = $this->get($this->url('/b10cks.css?token=iconify-token&icons=tricky'))->getContent();
+
+        preg_match('/url\("([^"]*)"\)/', $css, $m);
+        $this->assertDoesNotMatchRegularExpression('~[()\\\\#<>"\n]~', substr($m[1], strlen('data:image/svg+xml,')));
+        $this->assertStringContainsString(")}\n\\ 100% #x", rawurldecode($m[1]));
+    }
+
+    #[Test]
+    public function oversized_and_array_inputs_are_answered_not_crashed_on(): void
+    {
+        $tooMany = implode(',', array_map(fn (int $i) => "icon-{$i}", range(1, 201)));
+        $this->get($this->url('/b10cks.json?token=iconify-token&icons='.$tooMany))->assertStatus(400);
+
+        $this->get($this->url('/b10cks.json?token=iconify-token&icons[]=home'))->assertOk();
+        $this->get($this->url('/b10cks/home.svg?token=iconify-token&width[]=1&flip[]=x'))->assertOk();
+        $this->getJson($this->url('/search?token=iconify-token&query[]=home'))->assertOk();
+        $this->getJson($this->url('/search?token=iconify-token&query=%25'))->assertOk()->assertJsonPath('total', 0);
     }
 
     #[Test]
@@ -444,7 +485,7 @@ class IconifyTest extends TestCase
     {
         $css = $this->get($this->url('/b10cks.css?token=iconify-token&icons=home&stroke-width=2'))->getContent();
 
-        $this->assertStringContainsString("stroke-width='2'", $css);
+        $this->assertStringContainsString("stroke-width='2'", rawurldecode($css));
     }
 
     #[Test]

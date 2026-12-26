@@ -152,7 +152,7 @@ Route::group(['prefix' => 'users'], function () {
             ->middleware(['throttle:crucial', 'not-impersonating', '2fa'])
             ->name('users.me.social-links.start');
         Route::delete('/social-links/{provider}', [UserSocialLinkController::class, 'destroy'])
-            ->middleware(['throttle:crucial'])
+            ->middleware(['throttle:crucial', 'not-impersonating'])
             ->name('users.me.social-links.destroy');
 
         // A passkey is a credential that signs in without password or TOTP,
@@ -194,6 +194,7 @@ Route::group(['prefix' => 'users'], function () {
             ->middleware(['throttle:crucial', 'not-impersonating', '2fa'])
             ->name('users.me.tokens.store');
         Route::delete('/tokens/{token}', [UserTokenController::class, 'destroy'])
+            ->middleware(['not-impersonating'])
             ->name('users.me.tokens.destroy');
 
         Route::get('/invites', [UserInviteController::class, 'index'])->name('users.me.invites.index');
@@ -223,7 +224,11 @@ Route::get('authorization', AuthorizationController::class)->name('authorization
 // Root elevation: reads stay unconditional for root, writes need a running elevation.
 Route::group(['prefix' => 'root/elevation', 'middleware' => ['not-impersonating']], function () {
     Route::get('/', [RootElevationController::class, 'show'])->name('root.elevation.show');
-    Route::post('/', [RootElevationController::class, 'store'])->middleware('throttle:crucial')->name('root.elevation.store');
+    // Elevation unlocks every write on the instance, so a session alone is
+    // not enough: a TOTP code, or the password without a second factor.
+    Route::post('/', [RootElevationController::class, 'store'])
+        ->middleware(['throttle:crucial', 'root', '2fa:strict'])
+        ->name('root.elevation.store');
     Route::delete('/', [RootElevationController::class, 'destroy'])->name('root.elevation.destroy');
 });
 
@@ -244,15 +249,22 @@ Route::group(['prefix' => 'provider', 'middleware' => ['root', 'not-impersonatin
 });
 Route::get('provider/stats', ProviderStatsController::class)->name('provider.stats');
 Route::get('provider/metrics', ProviderMetricsController::class)->name('provider.metrics');
+// Every user reads the operator's notes; writing them needs an elevated root
+// in their own session (the form requests check the elevation).
 Route::apiResource('provider/notes', ProviderNoteController::class)
+    ->only(['index', 'show'])
     ->parameters(['notes' => 'providerNote']);
+Route::apiResource('provider/notes', ProviderNoteController::class)
+    ->only(['store', 'update', 'destroy'])
+    ->parameters(['notes' => 'providerNote'])
+    ->middleware(['root', 'not-impersonating']);
 
 Route::group(['prefix' => 'ai'], function () {
     Route::get('available-models', AvailableModelsController::class)
         ->name('ai.available-models');
     Route::get('models', AiModelsController::class)
         ->name('ai.models');
-    Route::post('assets/classify', AssetClassificationController::class)
+    Route::post('assets/classify', AssetClassificationController::class)->middleware('throttle:ai')
         ->name('ai.assets.classify');
     Route::get('assets/classify/{runId}', [AssetClassificationController::class, 'show'])
         ->name('ai.assets.classify.show');
@@ -344,10 +356,10 @@ Route::apiResource('spaces', SpaceController::class);
 Route::group(['prefix' => 'spaces/{space}', 'middleware' => 'space.member'], function () use ($aiKnowledgeRoutes) {
     $aiKnowledgeRoutes('spaces');
     Route::get('ai/context', AiContextController::class)->name('spaces.ai.context');
-    Route::post('ai/runs', [AiRunController::class, 'store'])->name('spaces.ai.runs.store');
+    Route::post('ai/runs', [AiRunController::class, 'store'])->middleware('throttle:ai')->name('spaces.ai.runs.store');
     Route::get('ai/runs/{run}', [AiRunController::class, 'show'])->name('spaces.ai.runs.show');
     Route::get('ai/runs/{run}/events', [AiRunController::class, 'events'])->name('spaces.ai.runs.events');
-    Route::post('ai/runs/{run}/answers', [AiRunController::class, 'answer'])->name('spaces.ai.runs.answer');
+    Route::post('ai/runs/{run}/answers', [AiRunController::class, 'answer'])->middleware('throttle:ai')->name('spaces.ai.runs.answer');
     Route::post('ai/runs/{run}/cancel', [AiRunController::class, 'cancel'])->name('spaces.ai.runs.cancel');
     Route::post('ai/attachments', [AiAttachmentController::class, 'store'])->name('spaces.ai.attachments.store');
     Route::get('ai/attachments/{attachment}', [AiAttachmentController::class, 'show'])->name('spaces.ai.attachments.show');
@@ -369,14 +381,14 @@ Route::group(['prefix' => 'spaces/{space}', 'middleware' => 'space.member'], fun
     Route::patch('ai/schedules/{schedule}', [AiScheduleController::class, 'update'])->name('spaces.ai.schedules.update');
     Route::delete('ai/schedules/{schedule}', [AiScheduleController::class, 'destroy'])->name('spaces.ai.schedules.destroy');
     Route::get('ai/operations', [AiOperationController::class, 'index'])->name('spaces.ai.operations.index');
-    Route::post('ai/operations', [AiOperationController::class, 'store'])->name('spaces.ai.operations.store');
+    Route::post('ai/operations', [AiOperationController::class, 'store'])->middleware('throttle:ai')->name('spaces.ai.operations.store');
     Route::get('ai/operations/{operation}', [AiOperationController::class, 'show'])->name('spaces.ai.operations.show');
     Route::patch('ai/operations/{operation}', [AiOperationController::class, 'update'])->name('spaces.ai.operations.update');
-    Route::post('ai/operations/{operation}/plan', [AiOperationController::class, 'plan'])->name('spaces.ai.operations.plan');
-    Route::post('ai/operations/{operation}/approve', [AiOperationController::class, 'approve'])->name('spaces.ai.operations.approve');
-    Route::post('ai/operations/{operation}/scope', [AiOperationController::class, 'refreshScope'])->name('spaces.ai.operations.scope');
+    Route::post('ai/operations/{operation}/plan', [AiOperationController::class, 'plan'])->middleware('throttle:ai')->name('spaces.ai.operations.plan');
+    Route::post('ai/operations/{operation}/approve', [AiOperationController::class, 'approve'])->middleware('throttle:ai')->name('spaces.ai.operations.approve');
+    Route::post('ai/operations/{operation}/scope', [AiOperationController::class, 'refreshScope'])->middleware('throttle:ai')->name('spaces.ai.operations.scope');
     Route::post('ai/operations/{operation}/pause', [AiOperationController::class, 'pause'])->name('spaces.ai.operations.pause');
-    Route::post('ai/operations/{operation}/resume', [AiOperationController::class, 'resume'])->name('spaces.ai.operations.resume');
+    Route::post('ai/operations/{operation}/resume', [AiOperationController::class, 'resume'])->middleware('throttle:ai')->name('spaces.ai.operations.resume');
     Route::post('ai/operations/{operation}/cancel', [AiOperationController::class, 'cancel'])->name('spaces.ai.operations.cancel');
     Route::post('ai/operations/{operation}/budget', [AiOperationController::class, 'budget'])->name('spaces.ai.operations.budget');
     Route::get('ai/operations/{operation}/items', [AiOperationController::class, 'items'])->name('spaces.ai.operations.items');
@@ -458,9 +470,9 @@ Route::group(['prefix' => 'spaces/{space}', 'middleware' => 'space.member'], fun
         ->name('contents.move');
     Route::get('contents/{content}/translation-status', [ContentTranslationController::class, 'status'])
         ->name('contents.translation-status');
-    Route::post('contents/{content}/translation-review', [ContentTranslationController::class, 'review'])
+    Route::post('contents/{content}/translation-review', [ContentTranslationController::class, 'review'])->middleware('throttle:ai')
         ->name('contents.translation-review');
-    Route::post('contents/{content}/translation-assist', [ContentTranslationController::class, 'assist'])
+    Route::post('contents/{content}/translation-assist', [ContentTranslationController::class, 'assist'])->middleware('throttle:ai')
         ->name('contents.translation-assist');
     Route::get('contents/{content}/block-translations', [ContentTranslationController::class, 'blocks'])
         ->name('contents.block-translations');
@@ -470,8 +482,8 @@ Route::group(['prefix' => 'spaces/{space}', 'middleware' => 'space.member'], fun
 
     Route::apiResource('redirects', RedirectController::class);
     Route::post('redirects/{redirect}/reset', RedirectResetController::class)->name('redirects.reset');
-    Route::post('redirects/export', RedirectDataExportController::class)->name('redirects.data.export');
-    Route::post('redirects/import', RedirectDataImportController::class)->name('redirects.data.import');
+    Route::post('redirects/export', RedirectDataExportController::class)->middleware('throttle:bulk')->name('redirects.data.export');
+    Route::post('redirects/import', RedirectDataImportController::class)->middleware('throttle:bulk')->name('redirects.data.import');
 
     Route::get('content-menu', ContentMenuController::class);
     Route::get('stats', SpaceStatsController::class);
@@ -514,6 +526,7 @@ Route::group(['prefix' => 'spaces/{space}', 'middleware' => 'space.member'], fun
         ->name('asset-packages.download');
     Route::apiResource('asset-packages', AssetPackageController::class)
         ->only(['index', 'show', 'store', 'destroy'])
+        ->middlewareFor('store', 'throttle:bulk')
         ->parameters(['asset-packages' => 'package']);
 
     Route::post('asset-shares/{share}/revoke', [AssetShareController::class, 'revoke'])
@@ -523,11 +536,12 @@ Route::group(['prefix' => 'spaces/{space}', 'middleware' => 'space.member'], fun
     ]);
 
     Route::get('icons/tags', [IconController::class, 'tags'])->name('icons.tags');
-    Route::post('icons/import', IconDataImportController::class)->name('icons.import');
+    Route::post('icons/import', IconDataImportController::class)->middleware('throttle:bulk')->name('icons.import');
     Route::apiResource('icons', IconController::class);
 
-    Route::apiResource('backups', BackupController::class);
-    Route::apiResource('migrations', MigrationController::class)->only(['index', 'show', 'store', 'destroy']);
+    Route::apiResource('backups', BackupController::class)->middlewareFor('store', 'throttle:bulk');
+    Route::apiResource('migrations', MigrationController::class)->only(['index', 'show', 'store', 'destroy'])
+        ->middlewareFor('store', 'throttle:bulk');
 
     Route::get('subscriptions', [SpaceSubscriptionController::class, 'index'])->name('spaces.subscriptions.index');
     Route::get('subscriptions/current', [SpaceSubscriptionController::class, 'current'])->name('spaces.subscriptions.current');
@@ -538,20 +552,20 @@ Route::group(['prefix' => 'spaces/{space}', 'middleware' => 'space.member'], fun
     Route::post('subscriptions/resume', [SpaceSubscriptionController::class, 'resume'])->name('spaces.subscriptions.resume');
     Route::post('subscriptions/portal', [SpaceSubscriptionController::class, 'portal'])->name('spaces.subscriptions.portal');
     Route::get('subscriptions/proposal', [PlanProposalController::class, 'show'])->name('spaces.subscriptions.proposal.show');
-    Route::post('subscriptions/proposal', [PlanProposalController::class, 'store'])->name('spaces.subscriptions.proposal.store');
+    Route::post('subscriptions/proposal', [PlanProposalController::class, 'store'])->middleware('throttle:invites')->name('spaces.subscriptions.proposal.store');
     Route::delete('subscriptions/proposal', [PlanProposalController::class, 'destroy'])->name('spaces.subscriptions.proposal.destroy');
     Route::get('plans', SpacePlansController::class)->name('spaces.plans.index');
 
     Route::get('invoices', SpaceInvoiceController::class)->name('spaces.invoices');
 
-    Route::post('assets/export', AssetDataExportController::class)
+    Route::post('assets/export', AssetDataExportController::class)->middleware('throttle:bulk')
         ->name('assets.data.export');
-    Route::post('assets/import', AssetDataImportController::class)
+    Route::post('assets/import', AssetDataImportController::class)->middleware('throttle:bulk')
         ->name('assets.data.import');
 
-    Route::post('contents/export', ContentDataExportController::class)
+    Route::post('contents/export', ContentDataExportController::class)->middleware('throttle:bulk')
         ->name('contents.data.export');
-    Route::post('contents/import', ContentDataImportController::class)
+    Route::post('contents/import', ContentDataImportController::class)->middleware('throttle:bulk')
         ->name('contents.data.import');
 
     Route::get('mass-edit/fields', [ContentMassEditController::class, 'fields'])
@@ -617,9 +631,9 @@ Route::group(['prefix' => 'spaces/{space}', 'middleware' => 'space.member'], fun
 
     Route::apiResource('data-sources', DataSourceController::class);
     Route::apiResource('field-plugins', FieldPluginController::class);
-    Route::post('data-sources/{data_source}/entries/export', DataEntryDataExportController::class)->name('data-sources.entries.data.export');
-    Route::post('data-sources/{data_source}/entries/import', DataEntryDataImportController::class)->name('data-sources.entries.data.import');
-    Route::post('data-sources/{data_source}/entries/translate-missing-dimensions/stream', DataEntryTranslationStreamController::class)
+    Route::post('data-sources/{data_source}/entries/export', DataEntryDataExportController::class)->middleware('throttle:bulk')->name('data-sources.entries.data.export');
+    Route::post('data-sources/{data_source}/entries/import', DataEntryDataImportController::class)->middleware('throttle:bulk')->name('data-sources.entries.data.import');
+    Route::post('data-sources/{data_source}/entries/translate-missing-dimensions/stream', DataEntryTranslationStreamController::class)->middleware('throttle:ai')
         ->name('data-sources.entries.translate-missing-dimensions.stream');
     Route::apiResource('data-sources.entries', DataEntryController::class);
 

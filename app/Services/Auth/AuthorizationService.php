@@ -102,15 +102,31 @@ class AuthorizationService
     /**
      * The graph holds the user's own memberships only. Root status and
      * elevation are applied on top at lookup time and never cached, so an
-     * elevation takes effect and lapses on the spot.
+     * elevation takes effect and lapses on the spot. The graph is cached no
+     * longer than its first membership lasts, so an access date ends access
+     * on time rather than when `memberships:expire` next runs.
      */
     public function graphForUser(User $user): array
     {
-        return $this->graphs[$user->id] ??= Cache::remember(
-            $this->cacheKey($user->id),
-            now()->addSeconds((int) config('authorization.cache_ttl_seconds', 3600)),
-            fn () => $this->buildGraph($user),
-        );
+        if (isset($this->graphs[$user->id])) {
+            return $this->graphs[$user->id];
+        }
+
+        $key = $this->cacheKey($user->id);
+        $graph = Cache::get($key);
+        $now = now()->getTimestamp();
+
+        if (! \is_array($graph) || (($graph['expires_at'] ?? null) !== null && $graph['expires_at'] <= $now)) {
+            $graph = $this->buildGraph($user);
+            $ttl = (int) config('authorization.cache_ttl_seconds', 3600);
+            if ($graph['expires_at'] !== null) {
+                $ttl = max(1, min($ttl, $graph['expires_at'] - $now));
+            }
+
+            Cache::put($key, $graph, $ttl);
+        }
+
+        return $this->graphs[$user->id] = $graph;
     }
 
     public function accessibleTeamIds(User $user): array
@@ -186,9 +202,16 @@ class AuthorizationService
         $this->invalidateUsers($userIds);
     }
 
+    /**
+     * Team roles inherit downward, so the members of the ancestor teams hold
+     * access to this tree too and are invalidated along with it.
+     */
     public function invalidateTeamTree(Team $team): void
     {
-        $teamIds = $this->descendantTeamIds($team->id);
+        $teamIds = array_values(array_unique([
+            ...$this->descendantTeamIds($team->id),
+            ...$this->ancestorTeamIds($team->parent_id),
+        ]));
         $spaceIds = DB::table('spaces')->whereIn('team_id', $teamIds)->pluck('id');
         $userIds = DB::table('team_user')->whereIn('team_id', $teamIds)->pluck('user_id')
             ->merge(DB::table('space_user')->whereIn('space_id', $spaceIds)->pluck('user_id'))
@@ -238,7 +261,8 @@ class AuthorizationService
 
     private function cacheKey(string $userId): string
     {
-        return config('authorization.cache_key_prefix', 'authz:user:').$userId.':v1';
+        // v2: graphs carry `expires_at` and leave out expired memberships.
+        return config('authorization.cache_key_prefix', 'authz:user:').$userId.':v2';
     }
 
     /** @return array<int, string> */
@@ -252,17 +276,29 @@ class AuthorizationService
 
     private function buildGraph(User $user): array
     {
+        $now = now();
+        $active = fn (string $table) => fn ($query) => $query
+            ->whereNull("{$table}.expires_at")
+            ->orWhere("{$table}.expires_at", '>', $now);
+
         $teamMemberships = DB::table('team_user')
             ->join('roles', 'roles.id', '=', 'team_user.role_id')
             ->where('team_user.user_id', $user->id)
-            ->select('team_user.team_id', 'roles.key', 'roles.abilities')
+            ->where($active('team_user'))
+            ->select('team_user.team_id', 'team_user.expires_at', 'roles.key', 'roles.abilities')
             ->get();
 
         $spaceMemberships = DB::table('space_user')
             ->join('roles', 'roles.id', '=', 'space_user.role_id')
             ->where('space_user.user_id', $user->id)
-            ->select('space_user.space_id', 'roles.key', 'roles.abilities')
+            ->where($active('space_user'))
+            ->select('space_user.space_id', 'space_user.expires_at', 'roles.key', 'roles.abilities')
             ->get();
+
+        $expiries = $teamMemberships->pluck('expires_at')
+            ->merge($spaceMemberships->pluck('expires_at'))
+            ->filter()
+            ->map(fn (mixed $at): int => \Illuminate\Support\Carbon::parse($at)->getTimestamp());
 
         $teams = DB::table('teams')
             ->select('id', 'parent_id')
@@ -274,6 +310,8 @@ class AuthorizationService
         $graph = [
             'user_id' => $user->id,
             'is_root' => (bool) $user->is_root,
+            // When the first membership in this graph runs out; null for none.
+            'expires_at' => $expiries->min(),
             'teams' => [],
             'spaces' => [],
         ];
@@ -398,14 +436,16 @@ class AuthorizationService
             ->keyBy('id');
 
         $ids = [];
+        $visited = [];
         $current = $teamId;
 
-        while ($current !== null && $teamsById->has($current)) {
+        while ($current !== null && ! isset($visited[$current]) && $teamsById->has($current)) {
+            $visited[$current] = true;
             $ids[] = $current;
             $current = $teamsById->get($current)->parent_id;
         }
 
-        return array_values(array_unique($ids));
+        return $ids;
     }
 
     private function collectDescendantTeamIds(string $teamId, Collection $childrenByParent): array

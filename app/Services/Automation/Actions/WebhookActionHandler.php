@@ -3,12 +3,16 @@
 namespace App\Services\Automation\Actions;
 
 use App\Services\Automation\Enums\ActionType;
+use App\Services\Automation\SecretRedactor;
 use App\Services\Security\Exceptions\UnsafeUrlException;
 use App\Services\Security\OutboundUrlGuard;
 use Illuminate\Support\Facades\Http;
 
 class WebhookActionHandler extends BaseActionHandler
 {
+    /** How much of an upstream error body is kept with the execution. */
+    private const int MAX_ERROR_BODY_LENGTH = 500;
+
     public function __construct(
         private readonly OutboundUrlGuard $urlGuard = new OutboundUrlGuard(),
     ) {
@@ -22,12 +26,14 @@ class WebhookActionHandler extends BaseActionHandler
         // never enough to trust.
         $url = $this->replaceVariables($config['url'], $context);
         $method = strtoupper((string) $config['method']);
+        $redactor = SecretRedactor::fromContext($context);
 
         try {
             $safeAddresses = $this->urlGuard->assertSafe($url);
         } catch (UnsafeUrlException $e) {
-            \Log::warning('Blocked unsafe webhook URL', ['url' => $url, 'reason' => $e->getMessage()]);
-            throw $e;
+            $reason = $redactor->redact($e->getMessage());
+            \Log::warning('Blocked unsafe webhook URL', ['url' => $redactor->redact($url), 'reason' => $reason]);
+            throw new UnsafeUrlException($reason);
         }
 
         $headers = $this->replaceVariablesInArray($config['headers'] ?? [], $context);
@@ -54,24 +60,27 @@ class WebhookActionHandler extends BaseActionHandler
                 ]);
 
             if (! $response->successful()) {
-                throw new \RuntimeException(
-                    "Webhook request failed with status {$response->status()}: {$response->body()}"
-                );
+                $body = mb_strimwidth($redactor->redact($response->body()), 0, self::MAX_ERROR_BODY_LENGTH, '…');
+
+                throw new \RuntimeException("Webhook request failed with status {$response->status()}: {$body}");
             }
 
-            return [
+            return $redactor->redactValue([
                 'status' => $response->status(),
                 'headers' => $response->headers(),
                 'body' => $response->json() ?? $response->body(),
-            ];
-
-        } catch (\Exception $e) {
-            \Log::error('Webhook action failed', [
-                'url' => $url,
-                'method' => $method,
-                'error' => $e->getMessage(),
             ]);
-            throw $e;
+        } catch (\Exception $e) {
+            $error = $redactor->redact($e->getMessage());
+            \Log::error('Webhook action failed', [
+                'url' => $redactor->redact($url),
+                'method' => $method,
+                'error' => $error,
+            ]);
+
+            // A new exception without the original as `previous`: the chain is
+            // what the queue reports, and the original message is unredacted.
+            throw new \RuntimeException($error);
         }
     }
 }

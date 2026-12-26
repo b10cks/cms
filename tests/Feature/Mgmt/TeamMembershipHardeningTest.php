@@ -8,6 +8,7 @@ use App\Models\Management\Team;
 use App\Models\System\AuditLog;
 use App\Models\User;
 use App\Services\Auth\MembershipGuard;
+use App\Services\Auth\RoleService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Notification;
 use PHPUnit\Framework\Attributes\Test;
@@ -103,6 +104,83 @@ class TeamMembershipHardeningTest extends TestCase
             ])
             ->assertUnprocessable()
             ->assertJsonValidationErrors('role');
+    }
+
+    #[Test]
+    public function a_custom_role_cannot_grant_abilities_beyond_the_assigner(): void
+    {
+        $admin = User::factory()->create();
+        $owner = User::factory()->create();
+        $team = Team::factory()->create();
+        $space = Space::factory()->create(['team_id' => $team->id]);
+        $this->assignSpaceRole($space, $admin, 'admin');
+        $this->assignTeamRole($team, $owner, 'owner');
+
+        $roles = app(RoleService::class);
+        $roles->createCustomSpaceRole($team, [
+            'key' => 'closer', 'name' => 'Closer', 'level' => 120, 'abilities' => ['space.view', 'space.delete'],
+        ]);
+        $roles->createCustomSpaceRole($team, [
+            'key' => 'reviewer', 'name' => 'Reviewer', 'level' => 120, 'abilities' => ['space.view', 'content.view'],
+        ]);
+
+        // A low level does not make the role harmless: the admin has no space.delete.
+        $this->actingAs($admin)
+            ->patchJson(route('mgmt.spaces.members.update', [$space, $admin]), ['role' => 'closer'])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('role');
+        $this->assertSpaceRole($space, $admin, 'admin');
+
+        $this->patchJson(route('mgmt.spaces.members.update', [$space, $admin]), ['role' => 'reviewer'])
+            ->assertNoContent();
+
+        // The team owner holds space.delete, and assigns Editor without
+        // holding content abilities in the space.
+        $this->actingAs($owner)
+            ->patchJson(route('mgmt.spaces.members.update', [$space, $admin]), ['role' => 'closer'])
+            ->assertNoContent();
+        $this->patchJson(route('mgmt.spaces.members.update', [$space, $admin]), ['role' => 'editor'])
+            ->assertNoContent();
+    }
+
+    #[Test]
+    public function a_member_manager_cannot_promote_themselves_or_grant_unheld_system_roles(): void
+    {
+        $manager = User::factory()->create();
+        $colleague = User::factory()->create();
+        $team = Team::factory()->create();
+        $space = Space::factory()->create(['team_id' => $team->id]);
+
+        app(RoleService::class)->createCustomSpaceRole($team, [
+            'key' => 'member-manager', 'name' => 'Member manager', 'level' => 250,
+            'abilities' => ['space.view', 'space.members.view', 'space.members.manage'],
+        ]);
+        app(RoleService::class)->createCustomSpaceRole($team, [
+            'key' => 'read-only-helper', 'name' => 'Read-only helper', 'level' => 50,
+            'abilities' => ['space.view'],
+        ]);
+        $this->assignSpaceRole($space, $manager, 'member-manager');
+        $this->assignSpaceRole($space, $colleague, 'viewer');
+
+        // Cannot promote themselves to a system role with abilities they lack.
+        $this->actingAs($manager)
+            ->patchJson(route('mgmt.spaces.members.update', [$space, $manager]), ['role' => 'admin'])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('role');
+        $this->assertSpaceRole($space, $manager, 'member-manager');
+
+        // Cannot bypass the restriction by granting another account a system role with unheld abilities.
+        $this->patchJson(route('mgmt.spaces.members.update', [$space, $colleague]), ['role' => 'admin'])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('role');
+        $this->patchJson(route('mgmt.spaces.members.update', [$space, $colleague]), ['role' => 'editor'])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('role');
+        $this->assertSpaceRole($space, $colleague, 'viewer');
+
+        // Assigning a role whose abilities are a subset of their own still works.
+        $this->patchJson(route('mgmt.spaces.members.update', [$space, $colleague]), ['role' => 'read-only-helper'])
+            ->assertNoContent();
     }
 
     // ── Last-owner protection ─────────────────────────────────────────────

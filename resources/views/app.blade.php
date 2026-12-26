@@ -6,6 +6,8 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="theme-color" content="#f0f1f4" data-light="#f0f1f4" data-dark="#0b0b0d" />
     <link rel="manifest" href="/build/manifest.webmanifest" />
+    {{-- Vite's preload helper copies this nonce onto the chunks it injects. --}}
+    <meta property="csp-nonce" nonce="{{ Vite::cspNonce() }}" />
     <title>{{ config('app.name') }}</title>
     <style>
       /* The --surface token from main.css, so the page is never white before the stylesheet and app load.
@@ -13,7 +15,7 @@
       html { background: oklch(95.82% 0.004 271.37); }
       html.dark { background: oklch(15.15% 0.004 285.34); }
     </style>
-    <script>
+    <script nonce="{{ Vite::cspNonce() }}">
       // Same storage key and values as vueuse's useDark() in app.vue: 'dark' | 'light' | 'auto' (or unset).
       // app.vue keeps the theme-color meta in sync after the in-app toggle.
       (function () {
@@ -26,7 +28,7 @@
         }
       })();
     </script>
-    <script>
+    <script nonce="{{ Vite::cspNonce() }}">
       window.__APP_CONFIG__ = {{ Js::from(app(\App\Services\AppConfigPayload::class)->toArray()) }};
     </script>
     @vite(['resources/js/main.ts'])

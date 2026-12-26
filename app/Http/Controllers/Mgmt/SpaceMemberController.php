@@ -74,7 +74,7 @@ class SpaceMemberController extends Controller
 
         $this->guard->ensureCanManageSpaceMember($request->user(), $space, $user);
         if ($request->role) {
-            $this->guard->ensureCanAssignSpaceRole($request->user(), $space, $request->role);
+            $this->guard->ensureCanAssignSpaceRole($request->user(), $space, $request->role, $user);
         }
 
         try {
@@ -84,9 +84,10 @@ class SpaceMemberController extends Controller
         } catch (ValidationException $e) {
             throw $e;
         } catch (\Exception $e) {
+            report($e);
+
             return response()->json([
                 'message' => 'Failed to update member role.',
-                'error' => $e->getMessage(),
             ], 422);
         }
     }
@@ -110,9 +111,10 @@ class SpaceMemberController extends Controller
         } catch (ValidationException $e) {
             throw $e;
         } catch (\Exception $e) {
+            report($e);
+
             return response()->json([
                 'message' => 'Failed to remove member access.',
-                'error' => $e->getMessage(),
             ], 422);
         }
     }

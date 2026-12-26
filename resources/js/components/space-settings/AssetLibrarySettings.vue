@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { deepClone } from '@vue/devtools-shared'
+import { toast } from 'vue-sonner'
 
 import AssetAiClassifyDialog from '~/components/assets/AssetAiClassifyDialog.vue'
 import Icon from '~/components/Icon.vue'
@@ -12,15 +13,18 @@ import SettingsTable, {
 } from '~/components/ui/settings-table.vue'
 import { Switch } from '~/components/ui/switch'
 import { TooltipIcon } from '~/components/ui/tooltip'
+import { useAiSettings } from '~/composables/useAiModels'
 
 const { useUpdateSpaceMutation } = useSpaces()
-const { mutate: updateSpace } = useUpdateSpaceMutation()
+const { mutateAsync: updateSpace } = useUpdateSpaceMutation()
 const { $t } = useI18n()
 const { useAccessControl } = useAuthorization()
 
 const props = defineProps<{ space: SpaceResource }>()
+const { settingsMutation: aiSettingsMutation } = useAiSettings(computed(() => props.space.id))
 const access = useAccessControl(computed(() => ({ space_id: props.space.id })))
 const canUpdateSpace = computed(() => access.hasAbility('space.update'))
+const canManageAi = computed(() => access.hasAbility('ai.manage'))
 const canManageAssets = computed(() => access.hasAbility('assets.manage'))
 const assetFields = ref(deepClone(props.space.settings.asset_fields ?? []))
 
@@ -101,24 +105,39 @@ const addField = (newField: { key: string; label: string; required: boolean }) =
   assetFields.value.push(newField)
 }
 
+// Classification runs paid AI calls, so it is saved through the AI settings
+// endpoint (`ai.manage`); the space update keeps whatever value is stored.
+// Sequential, so the space update cannot write back a stale section.
 const saveSettings = async () => {
-  updateSpace({
-    id: props.space.id,
-    payload: {
-      settings: {
-        ...props.space.settings,
-        asset_fields: assetFields.value,
-        ai: {
-          ...props.space.settings.ai,
-          asset_classification: {
-            auto_on_upload: autoOnUpload.value,
-            suggest_tags: suggestTags.value,
-            allowed_fields: allowedFields.value,
-          },
+  try {
+    await updateSpace({
+      id: props.space.id,
+      payload: {
+        settings: {
+          ...props.space.settings,
+          asset_fields: assetFields.value,
         },
       },
+    })
+  } catch {
+    return
+  }
+
+  if (!canManageAi.value) return
+
+  aiSettingsMutation.mutate(
+    {
+      asset_classification: {
+        auto_on_upload: autoOnUpload.value,
+        suggest_tags: suggestTags.value,
+        allowed_fields: allowedFields.value,
+      },
     },
-  })
+    {
+      onError: (error) =>
+        toast.error($t('composables.spaces.updateError', { error: error.message }) as string),
+    }
+  )
 }
 </script>
 
@@ -167,7 +186,7 @@ const saveSettings = async () => {
         <Switch
           id="ai-auto-on-upload"
           v-model="autoOnUpload"
-          :disabled="!canUpdateSpace"
+          :disabled="!canUpdateSpace || !canManageAi"
         />
         <Label
           for="ai-auto-on-upload"
@@ -185,7 +204,7 @@ const saveSettings = async () => {
         <Switch
           id="ai-suggest-tags"
           v-model="suggestTags"
-          :disabled="!canUpdateSpace"
+          :disabled="!canUpdateSpace || !canManageAi"
         />
         <Label
           for="ai-suggest-tags"
@@ -205,7 +224,7 @@ const saveSettings = async () => {
         :label="$t('labels.settings.assetLibrary.ai.allowedFields')"
         :description="$t('labels.settings.assetLibrary.ai.allowedFieldsHint')"
         :options="allowedFieldOptions"
-        :disabled="!canUpdateSpace"
+        :disabled="!canUpdateSpace || !canManageAi"
         multiple
       />
 

@@ -34,12 +34,15 @@
 	log {
 		level {$CADDY_SERVER_LOG_LEVEL}
 
-		# Redact the authorization query parameter that can be set by Mercure...
+		# Redact credentials carried in the query string: Mercure's
+		# authorization, delivery tokens (?token=) and signed URL signatures.
 		format filter {
 			wrap {$CADDY_SERVER_LOGGER}
 			fields {
 				uri query {
 					replace authorization REDACTED
+					replace token REDACTED
+					replace signature REDACTED
 				}
 			}
 		}

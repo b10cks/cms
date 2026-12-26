@@ -18,7 +18,9 @@ class DataEntryResource extends JsonResource
 {
     public function toArray($request): array
     {
-        $dimension = $request->get('dimension', null);
+        // A plain key: data_get would read `a.b` as a path and `*` as every dimension.
+        $dimension = $request->get('dimension');
+        $dimension = is_string($dimension) && $dimension !== '' ? $dimension : null;
 
         return [
             'id' => $this->getRouteKey(),
@@ -26,7 +28,7 @@ class DataEntryResource extends JsonResource
             'value' => $dimension
                 ? ShapeValue::resolveDimension(
                     $this->value,
-                    data_get($this->dimensions, $dimension),
+                    is_array($this->dimensions) ? ($this->dimensions[$dimension] ?? null) : null,
                     $this->dataSource?->shape
                 )
                 : ShapeValue::decode($this->value, $this->dataSource?->shape),

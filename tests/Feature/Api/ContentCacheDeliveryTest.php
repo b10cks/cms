@@ -84,6 +84,29 @@ class ContentCacheDeliveryTest extends TestCase
         $response->assertHeaderMissing('cache-tag');
     }
 
+    #[Test]
+    public function drafts_and_errors_are_never_cached_by_a_shared_cache(): void
+    {
+        $this->createPublishedContent('news-item', ['title' => 'News'], ['cache_tags' => ['news']]);
+
+        $this->getJson($this->showUrl('news-item', ['vid' => 'draft']))
+            ->assertOk()
+            ->assertHeader('cache-control', 'no-store, private')
+            ->assertHeaderMissing('cache-tag');
+
+        $this->getJson($this->showUrl('missing'))
+            ->assertNotFound()
+            ->assertHeader('cache-control', 'no-store, private');
+
+        $redirect = $this->get(route('api.contents.show', [
+            'slug' => 'news-item',
+            'token' => $this->token->token,
+            'vid' => 'draft',
+        ]));
+        $redirect->assertStatus(301);
+        $this->assertStringContainsString('no-store', (string) $redirect->headers->get('cache-control'));
+    }
+
     private function showUrl(string $slug, array $query = []): string
     {
         return route('api.contents.show', [

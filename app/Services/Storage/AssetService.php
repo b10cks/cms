@@ -1137,8 +1137,11 @@ class AssetService
         // Snapshot the state we're about to overwrite, so it isn't lost.
         $this->snapshotVersion($asset, $filesystem, $space);
 
-        $uniqueFilename = $asset->filename.'_'.Str::random(8);
-        $relativePath = "{$space->id}/{$asset->id}/{$uniqueFilename}.{$version->extension}";
+        // The filename keeps spaces, `#` and `?`, which break the file's URL;
+        // the storage key gets the same sanitized form an upload does.
+        $uniqueFilename = $this->sanitizeFilename($asset->filename.'.x').'_'.Str::random(8);
+        $extension = preg_replace('/[^a-zA-Z0-9]/', '', (string) $version->extension) ?: 'bin';
+        $relativePath = "{$space->id}/{$asset->id}/{$uniqueFilename}.{$extension}";
 
         // Copy (not move) so the version's file remains available for future restores.
         $filesystem->copy($version->path, $relativePath);

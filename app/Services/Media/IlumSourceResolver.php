@@ -65,7 +65,8 @@ class IlumSourceResolver
     {
         $spaceModel = Space::find($space);
 
-        if (! $spaceModel) {
+        // Like the delivery API, a space serves files only once it is live.
+        if (! $spaceModel || $spaceModel->state !== 'live') {
             return null;
         }
 

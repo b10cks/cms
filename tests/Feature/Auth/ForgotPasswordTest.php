@@ -3,7 +3,9 @@
 namespace Tests\Feature\Auth;
 
 use App\Models\User;
+use App\Notifications\User\ResetPasswordNotification;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
+use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Password;
 use PHPUnit\Framework\Attributes\Test;
 use Tests\TestCase;
@@ -19,6 +21,20 @@ class ForgotPasswordTest extends TestCase
         $this->postJson(route('auth.password.email'), [
             'email' => $user->email,
         ])->assertSuccessful();
+    }
+
+    #[Test]
+    public function unknown_and_throttled_addresses_get_the_same_answer(): void
+    {
+        Notification::fake();
+        $user = User::factory()->create();
+
+        $sent = $this->postJson(route('auth.password.email'), ['email' => $user->email])->assertOk()->json();
+
+        $this->postJson(route('auth.password.email'), ['email' => 'nobody@example.com'])->assertOk()->assertExactJson($sent);
+        $this->postJson(route('auth.password.email'), ['email' => $user->email])->assertOk()->assertExactJson($sent);
+
+        Notification::assertSentToTimes($user, ResetPasswordNotification::class, 1);
     }
 
     #[Test]

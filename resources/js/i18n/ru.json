@@ -2952,11 +2952,13 @@
         "regenerateConfirm": "Перегенерировать"
       },
       "disableTitle": "Отключить двухфакторную аутентификацию",
-      "disableDescription": "Подтвердите свой пароль, чтобы отключить 2FA.",
+      "disableDescription": "Подтвердите пароль и текущий код, чтобы отключить 2FA.",
       "disableWarning": "Без 2FA аккаунт менее защищён. Отключайте только при веской причине.",
       "disableConfirm": "Да, отключить 2FA",
       "passwordLabel": "Текущий пароль",
       "passwordPlaceholder": "Введите пароль",
+      "codeLabel": "Код аутентификатора или резервный код",
+      "codePlaceholder": "6-значный код или резервный код",
       "disableSuccess": "2FA успешно отключена",
       "disableError": "Не удалось отключить 2FA. {error}"
     },
@@ -6580,7 +6582,9 @@
       "reasonPlaceholder": "Тикет #4821: вернуть доступ владельцу",
       "duration": "Длительность",
       "minutes": "{count} минут",
-      "submit": "Повысить права"
+      "submit": "Повысить права",
+      "stepUpTotp": "Для повышения прав нужен второй фактор.",
+      "stepUpPassword": "Для повышения прав нужен пароль."
     },
     "banner": {
       "viewing": {

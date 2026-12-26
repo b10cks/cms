@@ -155,7 +155,10 @@ REVERB_APP_KEY=…
 REVERB_APP_SECRET=…
 REVERB_HOST=cms.example.com
 REVERB_SCHEME=https
+REVERB_ALLOWED_ORIGINS=cms.example.com
 ```
+
+`REVERB_ALLOWED_ORIGINS` lists the hostnames whose pages may open a socket, comma separated, with `*` wildcards. It defaults to `*`; set it to the console's hostname so other sites cannot connect.
 
 Any Pusher-protocol-compatible service works as an alternative to self-hosted Reverb.
 
@@ -326,6 +329,8 @@ TRACK_TOKEN_USAGE=false        # record per-token request counts and timings
 ```
 
 Off by default: every delivery request writes an execution row and updates aggregates, which is real write load on a busy instance. Turn it on when you want per-token usage statistics in **Settings → Access tokens**.
+
+A token's execution limit does not depend on this setting. Requests of a token with a limit are always counted, with one write per request for that token.
 
 ## Billing (optional)
 

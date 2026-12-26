@@ -23,6 +23,14 @@ return [
     // a tighter budget. Over it, only the first frame is delivered.
     'max_animation_pixels' => (int) env('IMAGE_MAX_ANIMATION_PIXELS', 100_000_000),
 
+    // The output a transformation may produce: width × height for a still,
+    // times the frame count for an animation. Requests over it answer 422.
+    'max_output_pixels' => (int) env('IMAGE_MAX_OUTPUT_PIXELS', 25_000_000),
+    'max_animation_output_pixels' => (int) env('IMAGE_MAX_ANIMATION_OUTPUT_PIXELS', 50_000_000),
+
+    // Sources larger than this are not copied for a transformation. 0 disables it.
+    'max_source_bytes' => (int) env('IMAGE_MAX_SOURCE_BYTES', 512_000_000),
+
     'drivers' => [
         'vips' => [
             'class' => VipsDriver::class,

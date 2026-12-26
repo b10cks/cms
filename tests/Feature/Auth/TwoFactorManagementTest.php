@@ -58,6 +58,7 @@ class TwoFactorManagementTest extends TestCase
 
         $response = $this->actingAs($user)
             ->withHeader('x-password-confirmation', self::PASSWORD)
+            ->withHeader('x-totp-code', 'AAAAAAAA')
             ->postJson(route('auth.2fa.backup-codes.regenerate'))
             ->assertOk();
 
@@ -92,16 +93,82 @@ class TwoFactorManagementTest extends TestCase
     }
 
     #[Test]
-    public function disabling_two_factor_succeeds_with_the_password(): void
+    public function disabling_two_factor_or_rotating_codes_needs_the_second_factor_too(): void
+    {
+        $user = $this->userWithTwoFactor();
+
+        foreach (['auth.2fa.disable', 'auth.2fa.backup-codes.regenerate'] as $route) {
+            $this->actingAs($user)
+                ->withHeader('x-password-confirmation', self::PASSWORD)
+                ->postJson(route($route))
+                ->assertStatus(423)
+                ->assertJsonPath('error_code', 'TOTP_VERIFICATION_REQUIRED');
+        }
+
+        $this->assertTrue($user->fresh()->hasEnabledTwoFactor());
+        $this->assertSame(['AAAAAAAA', 'BBBBBBBB'], $user->fresh()->two_factor_backup_codes);
+    }
+
+    #[Test]
+    public function two_factor_grace_period_does_not_bypass_strict_step_up_routes(): void
+    {
+        $user = $this->userWithTwoFactor();
+        $user->forceFill(['is_root' => true])->save();
+
+        // Populate the session grace period as if the user recently verified 2FA.
+        $this->actingAs($user)
+            ->postJson(route('auth.2fa.verify'), ['code' => $this->currentCode($user)])
+            ->assertOk();
+
+        foreach (['auth.2fa.disable', 'auth.2fa.backup-codes.regenerate'] as $route) {
+            $this->actingAs($user)
+                ->withHeader('x-password-confirmation', self::PASSWORD)
+                ->postJson(route($route))
+                ->assertStatus(423)
+                ->assertJsonPath('error_code', 'TOTP_VERIFICATION_REQUIRED');
+        }
+
+        $this->actingAs($user)
+            ->postJson(route('mgmt.root.elevation.store'), ['reason' => 'Inspect tenant'])
+            ->assertStatus(423)
+            ->assertJsonPath('error_code', 'TOTP_VERIFICATION_REQUIRED');
+    }
+
+    #[Test]
+    public function disabling_two_factor_succeeds_with_the_password_and_a_current_code(): void
     {
         $user = $this->userWithTwoFactor();
 
         $this->actingAs($user)
             ->withHeader('x-password-confirmation', self::PASSWORD)
+            ->withHeader('x-totp-code', $this->currentCode($user))
             ->postJson(route('auth.2fa.disable'))
             ->assertOk();
 
         $this->assertFalse($user->fresh()->hasEnabledTwoFactor());
+    }
+
+    #[Test]
+    public function a_totp_code_and_a_backup_code_each_work_once(): void
+    {
+        $user = $this->userWithTwoFactor();
+        $service = app(TwoFactorAuthService::class);
+        $code = $this->currentCode($user);
+
+        $this->assertTrue($service->verifyTotp($user, $code));
+        $this->assertFalse($service->verifyTotp($user, $code), 'A TOTP code was accepted twice.');
+
+        $this->assertTrue($service->verifyTotp($user, 'AAAAAAAA'));
+        $this->assertFalse($service->verifyTotp($user->fresh(), 'AAAAAAAA'), 'A backup code was accepted twice.');
+        $this->assertSame(['BBBBBBBB'], $user->fresh()->two_factor_backup_codes);
+    }
+
+    private function currentCode(User $user): string
+    {
+        $service = app(TwoFactorAuthService::class);
+
+        return (fn (string $secret): string => $this->generateTotp($secret, time()))
+            ->call($service, $user->two_factor_secret);
     }
 
     /**
@@ -157,6 +224,7 @@ class TwoFactorManagementTest extends TestCase
 
         $this->actingAs($user)
             ->withHeader('x-password-confirmation', self::PASSWORD)
+            ->withHeader('x-totp-code', 'AAAAAAAA')
             ->postJson(route('auth.2fa.backup-codes.regenerate'))
             ->assertOk();
 

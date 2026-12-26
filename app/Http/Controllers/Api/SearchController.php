@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api;
 
+use App\Http\Controllers\Api\Concerns\ResolvesDeliveryContent;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Api\SearchRequest;
 use App\Http\Resources\Api\SearchResultCollection;
@@ -17,6 +18,8 @@ use App\Services\Search\SearchService;
  */
 class SearchController extends Controller
 {
+    use ResolvesDeliveryContent;
+
     public function __construct(
         protected SearchService $searchService
     ) {
@@ -44,7 +47,8 @@ class SearchController extends Controller
         // Resolve all hits in one batch instead of letting each resource run
         // its own family/version resolution — same pattern as the content index.
         $hits = collect($results['results']);
-        $versionScope = $request->input('vid', 'published');
+        // A version id names one entry, so a result list takes the two scopes only.
+        $versionScope = $this->versionScope($request, allowVersionId: false);
         $resources = app(ContentI18nResolver::class)
             ->resolveMany($space, $hits, $versionScope === 'draft' ? 'current' : $versionScope)
             ->map(fn (ResolvedContent $resolved, int $index): SearchResultResource => new SearchResultResource(

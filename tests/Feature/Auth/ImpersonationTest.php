@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Auth;
 
+use App\Models\Management\Impersonation;
 use App\Models\User;
 use App\Services\Auth\ImpersonationService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -30,7 +31,11 @@ class ImpersonationTest extends TestCase
 
         $this->withHeader('Authorization', "Bearer {$token}")
             ->deleteJson(route('auth.impersonate.destroy'))
-            ->assertOk();
+            ->assertNoContent();
+
+        // Stopping hands out no new credential: the operator keeps their own.
+        $this->assertSame(0, $root->tokens()->count());
+        $this->assertSame(0, $target->tokens()->count());
     }
 
     #[Test]
@@ -156,6 +161,11 @@ class ImpersonationTest extends TestCase
         // A social login linked now would outlive the impersonation.
         $this->get(route('auth.social.link.redirect', 'github'))->assertForbidden();
         $this->get(route('auth.social.link.callback', 'github'))->assertForbidden();
+        // Nor may the operator cut the user off from their own sign-in or tokens.
+        $token = $target->createToken('ci')->accessToken;
+        $this->deleteJson(route('mgmt.users.me.tokens.destroy', $token->id))->assertForbidden();
+        $this->deleteJson(route('mgmt.users.me.social-links.destroy', 'github'))->assertForbidden();
+        $this->assertModelExists($token);
 
         $this->deleteJson(route('auth.impersonate.destroy'))->assertNoContent();
 
@@ -179,7 +189,7 @@ class ImpersonationTest extends TestCase
         $this->freshRequest();
 
         $this->getJson(route('mgmt.users.me.show'))->assertJsonPath('data.id', $root->id);
-        $this->assertNotNull(\App\Models\Management\Impersonation::query()->firstOrFail()->ended_at);
+        $this->assertNotNull(Impersonation::query()->firstOrFail()->ended_at);
     }
 
     /**

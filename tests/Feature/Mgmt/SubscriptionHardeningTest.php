@@ -6,6 +6,7 @@ use App\Actions\Subscription\SyncSubscriptionFromStripe;
 use App\Models\Management\Plan;
 use App\Models\Management\Space;
 use App\Models\Management\Subscription;
+use App\Models\Management\Team;
 use App\Models\User;
 use App\Services\Stripe\StripeBilling;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
@@ -214,6 +215,8 @@ class SubscriptionHardeningTest extends TestCase
     public function space_creation_rejects_a_non_public_plan(): void
     {
         $user = User::factory()->create();
+        $team = Team::factory()->create();
+        $this->assignTeamRole($team, $user, 'owner');
         $custom = $this->plan([
             'name' => ['en' => 'Agency Deal', 'default' => 'Agency Deal'],
             'is_public' => false,
@@ -222,6 +225,7 @@ class SubscriptionHardeningTest extends TestCase
         $response = $this->actingAs($user)->postJson(route('mgmt.spaces.store'), [
             'name' => 'My Space',
             'slug' => 'my-space',
+            'team_id' => $team->id,
             'plan_id' => $custom->id,
         ]);
 
@@ -235,6 +239,8 @@ class SubscriptionHardeningTest extends TestCase
         config(['services.stripe.secret' => 'sk_test_123']);
 
         $user = User::factory()->create();
+        $team = Team::factory()->create();
+        $this->assignTeamRole($team, $user, 'owner');
         // yearly_price set (supportsYearly) but the yearly Stripe price is missing —
         // must NOT silently create an unpaid Active subscription.
         $plan = $this->plan(['stripe_price_id_yearly' => null]);
@@ -242,6 +248,7 @@ class SubscriptionHardeningTest extends TestCase
         $response = $this->actingAs($user)->postJson(route('mgmt.spaces.store'), [
             'name' => 'My Space',
             'slug' => 'my-space',
+            'team_id' => $team->id,
             'plan_id' => $plan->id,
             'billing_interval' => 'year',
         ]);

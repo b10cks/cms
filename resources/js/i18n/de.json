@@ -2966,11 +2966,13 @@
         "regenerateConfirm": "Neu erzeugen"
       },
       "disableTitle": "Zwei-Faktor-Authentifizierung deaktivieren",
-      "disableDescription": "Bestätige dein Passwort, um 2FA zu deaktivieren.",
+      "disableDescription": "Bestätige dein Passwort und einen aktuellen Code, um 2FA zu deaktivieren.",
       "disableWarning": "Ohne 2FA ist dein Konto weniger geschützt. Deaktiviere dies nur, wenn du einen guten Grund hast.",
       "disableConfirm": "Ja, 2FA ausschalten",
       "passwordLabel": "Aktuelles Passwort",
       "passwordPlaceholder": "Gib dein Passwort ein",
+      "codeLabel": "Authenticator- oder Backup-Code",
+      "codePlaceholder": "6-stelliger Code oder Backup-Code",
       "disableSuccess": "2FA erfolgreich deaktiviert",
       "disableError": "Konnte 2FA nicht deaktivieren. {error}"
     },
@@ -6596,7 +6598,9 @@
       "reasonPlaceholder": "Ticket #4821: Inhaberzugang wiederherstellen",
       "duration": "Dauer",
       "minutes": "{count} Minuten",
-      "submit": "Rechte erhöhen"
+      "submit": "Rechte erhöhen",
+      "stepUpTotp": "Zum Erhöhen brauchst du deinen zweiten Faktor.",
+      "stepUpPassword": "Zum Erhöhen brauchst du dein Passwort."
     },
     "banner": {
       "viewing": {

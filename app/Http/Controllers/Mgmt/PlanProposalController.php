@@ -49,7 +49,8 @@ class PlanProposalController extends Controller
     /**
      * Create a payment request. Replaces any previous open one. If the invited
      * email is not a member yet, a space invitation with the billing role is
-     * sent; members get a payment-request notification instead.
+     * sent, which also needs the right to manage invites. Members get a
+     * payment-request notification instead.
      */
     public function store(Request $request, Space $space, CreateInvite $createInvite): JsonResponse
     {
@@ -76,14 +77,19 @@ class PlanProposalController extends Controller
             return response()->json(['message' => 'This plan does not offer yearly billing.'], 422);
         }
 
+        $email = strtolower($validated['email']);
+        $member = $space->users()->where('email', $email)->first();
+
+        // Anyone else gets a space invite, which billing rights alone do not cover.
+        if (! $member) {
+            $this->authorize('manageInvites', $space);
+        }
+
         // One open request per space: a new one supersedes the previous.
         PlanProposal::open()->where('space_id', $space->id)->update([
             'status' => PlanProposal::STATUS_REVOKED,
             'resolved_at' => now(),
         ]);
-
-        $email = strtolower($validated['email']);
-        $member = $space->users()->where('email', $email)->first();
 
         $planName = $plan->getTranslatedName() ?? 'Plan';
         $price = $interval === 'year' && $plan->yearly_price ? $plan->yearly_price : $plan->price;

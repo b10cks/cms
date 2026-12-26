@@ -35,6 +35,9 @@ export interface StepUpCredential {
   value: string
 }
 
+/** What a rejected step-up request carries: 423 asks for a factor, 403 refuses the one sent. */
+export type StepUpError = Error & { status?: number; data?: { requires_2fa?: boolean } }
+
 export const stepUpHeaders = (credential?: StepUpCredential): RequestOptions => {
   if (!credential) return {}
 

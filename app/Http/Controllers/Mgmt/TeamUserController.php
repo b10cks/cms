@@ -54,9 +54,10 @@ class TeamUserController extends Controller
         } catch (ValidationException $e) {
             throw $e;
         } catch (\Exception $e) {
+            report($e);
+
             return response()->json([
                 'message' => 'Failed to attach user to team.',
-                'error' => $e->getMessage(),
             ], 422);
         }
     }
@@ -95,9 +96,10 @@ class TeamUserController extends Controller
         } catch (ValidationException $e) {
             throw $e;
         } catch (\Exception $e) {
+            report($e);
+
             return response()->json([
                 'message' => 'Failed to update user role.',
-                'error' => $e->getMessage(),
             ], 422);
         }
     }
@@ -124,9 +126,10 @@ class TeamUserController extends Controller
         } catch (ValidationException $e) {
             throw $e;
         } catch (\Exception $e) {
+            report($e);
+
             return response()->json([
                 'message' => 'Failed to detach user from team.',
-                'error' => $e->getMessage(),
             ], 422);
         }
     }

@@ -4,6 +4,7 @@ namespace App\Http;
 
 use App\Http\Middleware\AcceptHeader;
 use App\Http\Middleware\Authenticate;
+use App\Http\Middleware\AuthenticateSession;
 use App\Http\Middleware\AuthenticateDataApi;
 use App\Http\Middleware\CacheDataApi;
 use App\Http\Middleware\EncryptCookies;
@@ -33,7 +34,6 @@ use Illuminate\Http\Middleware\HandleCors;
 use Illuminate\Http\Middleware\SetCacheHeaders;
 use Illuminate\Routing\Middleware\SubstituteBindings;
 use Illuminate\Routing\Middleware\ThrottleRequests;
-use Illuminate\Session\Middleware\AuthenticateSession;
 use Illuminate\Session\Middleware\StartSession;
 use Illuminate\View\Middleware\ShareErrorsFromSession;
 use Laravel\Sanctum\Http\Middleware\EnsureFrontendRequestsAreStateful;
@@ -69,6 +69,10 @@ class Kernel extends HttpKernel
             EncryptCookies::class,
             AddQueuedCookiesToResponse::class,
             StartSession::class,
+            // The same session check the stateful API runs (see `mgmt`), so a
+            // password change, "sign out everywhere" or a suspension also ends
+            // the session on the web routes (social and SAML links, downloads).
+            AuthenticateSession::class,
             ShareErrorsFromSession::class,
             VerifyCsrfToken::class,
             SubstituteBindings::class,
@@ -101,6 +105,30 @@ class Kernel extends HttpKernel
             ThrottleRequests::class.':ilum',
             SubstituteBindings::class,
         ],
+    ];
+
+    /**
+     * Laravel's order, with the e-mail and space membership checks moved in
+     * front of route model binding: a non-member must be turned away before
+     * any `{content}` or `{asset}` is looked up in the space database, or the
+     * 404 for a missing record tells them what exists there.
+     *
+     * @var array<int, class-string|string>
+     */
+    protected $middlewarePriority = [
+        \Illuminate\Foundation\Http\Middleware\HandlePrecognitiveRequests::class,
+        \Illuminate\Cookie\Middleware\EncryptCookies::class,
+        AddQueuedCookiesToResponse::class,
+        StartSession::class,
+        ShareErrorsFromSession::class,
+        \Illuminate\Contracts\Auth\Middleware\AuthenticatesRequests::class,
+        ThrottleRequests::class,
+        \Illuminate\Routing\Middleware\ThrottleRequestsWithRedis::class,
+        \Illuminate\Contracts\Session\Middleware\AuthenticatesSessions::class,
+        EnsureEmailIsVerified::class,
+        EnsureSpaceMembership::class,
+        SubstituteBindings::class,
+        Authorize::class,
     ];
 
     /**

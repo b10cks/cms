@@ -2952,11 +2952,13 @@
         "regenerateConfirm": "Régénérer"
       },
       "disableTitle": "Désactiver la double authentification",
-      "disableDescription": "Confirmez votre mot de passe pour désactiver la 2FA.",
+      "disableDescription": "Confirmez votre mot de passe et un code actuel pour désactiver la 2FA.",
       "disableWarning": "Sans 2FA, votre compte est moins protégé. Ne désactivez-la que si vous avez une bonne raison.",
       "disableConfirm": "Oui, désactiver la 2FA",
       "passwordLabel": "Mot de passe actuel",
       "passwordPlaceholder": "Saisir votre mot de passe",
+      "codeLabel": "Code d'authentification ou de secours",
+      "codePlaceholder": "Code à 6 chiffres ou code de secours",
       "disableSuccess": "2FA désactivée avec succès",
       "disableError": "Impossible de désactiver la 2FA. {error}"
     },
@@ -6580,7 +6582,9 @@
       "reasonPlaceholder": "Ticket #4821 : rétablir l'accès du propriétaire",
       "duration": "Durée",
       "minutes": "{count} minutes",
-      "submit": "Élever"
+      "submit": "Élever",
+      "stepUpTotp": "L’élévation demande votre second facteur.",
+      "stepUpPassword": "L’élévation demande votre mot de passe."
     },
     "banner": {
       "viewing": {

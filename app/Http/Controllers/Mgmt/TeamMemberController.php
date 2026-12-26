@@ -70,9 +70,10 @@ class TeamMemberController extends Controller
         } catch (ValidationException $e) {
             throw $e;
         } catch (\Exception $e) {
+            report($e);
+
             return response()->json([
                 'message' => 'Failed to update member role.',
-                'error' => $e->getMessage(),
             ], 422);
         }
     }
@@ -96,9 +97,10 @@ class TeamMemberController extends Controller
         } catch (ValidationException $e) {
             throw $e;
         } catch (\Exception $e) {
+            report($e);
+
             return response()->json([
                 'message' => 'Failed to remove member access.',
-                'error' => $e->getMessage(),
             ], 422);
         }
     }

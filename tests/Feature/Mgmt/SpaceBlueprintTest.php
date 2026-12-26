@@ -292,12 +292,15 @@ class SpaceBlueprintTest extends TestCase
         Queue::fake();
 
         $user = User::factory()->create();
+        $team = Team::factory()->create();
+        $this->assignTeamRole($team, $user, 'owner');
         $foreign = $this->blueprint(Team::factory()->create(), 'Foreign');
 
         $this->actingAs($user)
             ->postJson(route('mgmt.spaces.store'), [
                 'name' => 'Seeded',
                 'slug' => 'seeded',
+                'team_id' => $team->id,
                 'blueprint_id' => $foreign->id,
             ])
             ->assertForbidden();
@@ -309,12 +312,15 @@ class SpaceBlueprintTest extends TestCase
         Queue::fake();
 
         $user = User::factory()->create();
+        $team = Team::factory()->create();
+        $this->assignTeamRole($team, $user, 'owner');
         $system = $this->blueprint(null, 'System');
 
         $this->actingAs($user)
             ->postJson(route('mgmt.spaces.store'), [
                 'name' => 'Seeded',
                 'slug' => 'seeded',
+                'team_id' => $team->id,
                 'blueprint_id' => $system->id,
             ])
             ->assertStatus(201);

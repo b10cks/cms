@@ -53,8 +53,10 @@ class AssetVersionController extends Controller
 
             return new AssetResource($asset->load('folder'));
         } catch (\Exception $e) {
+            report($e);
+
             return response()->json([
-                'message' => 'Failed to restore asset version: '.$e->getMessage(),
+                'message' => 'Failed to restore asset version.',
             ], 500);
         }
     }

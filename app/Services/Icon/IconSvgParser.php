@@ -39,9 +39,13 @@ class IconSvgParser
         'filter', 'fegaussianblur', 'feoffset', 'feblend', 'feflood', 'fecomposite',
         'femerge', 'femergenode', 'fecolormatrix', 'femorphology', 'fedropshadow',
         'fespecularlighting', 'fediffuselighting', 'fepointlight', 'fedistantlight',
-        'fespotlight', 'feturbulence', 'fedisplacementmap', 'feimage', 'fetile',
-        'animate', 'animatetransform', 'animatemotion', 'set', 'metadata',
+        'fespotlight', 'feturbulence', 'fedisplacementmap', 'fetile', 'metadata',
     ];
+    // Not allowed: SMIL (`animate`, `set`, …), which can rewrite an `href` to a
+    // `javascript:` URL after sanitizing, and `feImage`, which loads any URL.
+
+    /** Attributes dropped whatever their value: `style` can load URLs and is not parsed here. */
+    private const FORBIDDEN_ATTRIBUTES = ['style'];
 
     /** Attributes that reference other resources; only internal `#fragment` refs are kept. */
     private const REFERENCE_ATTRIBUTES = ['href', 'src'];
@@ -168,7 +172,7 @@ class IconSvgParser
 
         foreach (self::SVG_PRESENTATION_ATTRIBUTES as $attr) {
             $value = $svg->getAttribute($attr);
-            if ($value !== '') {
+            if ($value !== '' && $this->referencesOnlyFragments($value)) {
                 $parts[] = sprintf('%s="%s"', $attr, htmlspecialchars($value, ENT_QUOTES | ENT_XML1));
             }
         }
@@ -205,8 +209,8 @@ class IconSvgParser
             $localName = strtolower($attribute->localName ?? $name);
             $value = $attribute->nodeValue ?? '';
 
-            // Event handlers (onload, onclick, …).
-            if (str_starts_with($name, 'on')) {
+            // Event handlers (onload, onclick, …), whatever their prefix.
+            if (str_starts_with($localName, 'on') || in_array($localName, self::FORBIDDEN_ATTRIBUTES, true)) {
                 $element->removeAttributeNode($attribute);
                 continue;
             }
@@ -222,9 +226,41 @@ class IconSvgParser
 
             // Strip any value carrying a script payload (javascript: URIs, CSS expression()).
             $normalized = preg_replace('/\s+/', '', strtolower($value)) ?? '';
-            if (str_contains($normalized, 'javascript:') || str_contains($normalized, 'expression(')) {
+            if (str_contains($normalized, 'javascript:') || str_contains($normalized, 'expression(')
+                || ! $this->referencesOnlyFragments($value)) {
                 $element->removeAttributeNode($attribute);
             }
         }
+    }
+
+    /**
+     * Whether every `url(…)` in a presentation or filter value points inside
+     * the icon (`url(#id)`). `fill="url(https://…)"` would make each viewer
+     * fetch from a host of the uploader's choice.
+     */
+    private function referencesOnlyFragments(string $value): bool
+    {
+        // CSS backslash escapes (e.g. `u\rl(https://…)`) could disguise a url() call.
+        if (str_contains($value, '\\')) {
+            return false;
+        }
+
+        $opened = preg_match_all('/url\s*\(/i', $value);
+        if ($opened === 0) {
+            return true;
+        }
+
+        // Each url( has to close as one well-formed call, or the count differs.
+        if (preg_match_all('/url\s*\(\s*([\'"]?)\s*(.*?)\s*\1\s*\)/is', $value, $matches) !== $opened) {
+            return false;
+        }
+
+        foreach ($matches[2] as $target) {
+            if (! preg_match('/^#[^\s\'"()]+$/', $target)) {
+                return false;
+            }
+        }
+
+        return true;
     }
 }

@@ -47,10 +47,8 @@ class ImpersonationController extends AuthController
             throw new AuthorizationException(__('auth.not_impersonating'));
         }
 
-        $token = $this->service->stop($request, $impersonatedUser, $realUser);
+        $this->service->stop($request, $impersonatedUser, $realUser);
 
-        return $token !== null
-            ? $this->responseWithAccessToken($token)
-            : response()->json(null, 204);
+        return response()->json(null, 204);
     }
 }

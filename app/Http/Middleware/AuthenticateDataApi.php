@@ -20,6 +20,9 @@ class AuthenticateDataApi
     /** Rejected tokens one address may send per minute. */
     private const int UNKNOWN_TOKEN_LIMIT = 60;
 
+    /** The `tokens.token` column width; anything longer cannot be a token. */
+    private const int MAX_TOKEN_LENGTH = 150;
+
     /**
      * Delivery surface (path segment after api/v1) → ability resource.
      * Search, sitemaps and breadcrumbs all read content, so they share
@@ -59,13 +62,18 @@ class AuthenticateDataApi
 
         $usageService = app(abstract: TokenUsageService::class);
         try {
-            $token = $this->validateToken($plainTextToken, $usageService);
+            $token = $this->validateToken($plainTextToken);
+            $this->authorizeRequest($request, $token);
+
+            // Last, so a request the token may not make does not use up its limit.
+            if (! $usageService->consumeExecution($token)) {
+                throw new UnauthorizedHttpException('Bearer', 'Token usage limit exceeded');
+            }
         } catch (UnauthorizedHttpException $e) {
             RateLimiter::hit($failures);
 
             throw $e;
         }
-        $this->authorizeRequest($request, $token);
         $request->attributes->set(self::TOKEN_ID_ATTRIBUTE, $token->id);
         app()->offsetSet('currentSpace', $token->space);
 
@@ -109,8 +117,16 @@ class AuthenticateDataApi
         }
     }
 
-    protected function validateToken(string $plainTextToken, TokenUsageService $usageService): Token
+    protected function validateToken(mixed $plainTextToken): Token
     {
+        // Checked here, inside the failure count: an array or an oversized
+        // or non-ASCII value is a bad token like any other, not a 500.
+        if (! \is_string($plainTextToken)
+            || \strlen($plainTextToken) > self::MAX_TOKEN_LENGTH
+            || ! mb_check_encoding($plainTextToken, 'ASCII')) {
+            throw new UnauthorizedHttpException('Bearer', 'Invalid or expired api token');
+        }
+
         $token = Token::findValidToken($plainTextToken);
         if (! $token) {
             throw new UnauthorizedHttpException('Bearer', 'Invalid or expired api token');
@@ -118,10 +134,6 @@ class AuthenticateDataApi
 
         if ($token->space->state !== 'live') {
             throw new NotFoundHttpException;
-        }
-
-        if (! $usageService->canExecute($token)) {
-            throw new UnauthorizedHttpException('Bearer', 'Token usage limit exceeded');
         }
 
         return $token;

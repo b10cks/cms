@@ -39,9 +39,12 @@ class TrustHosts extends Middleware
             return [];
         }
 
-        return array_values(array_filter(array_map(
-            trim(...),
-            is_array($hosts) ? $hosts : explode(',', $hosts)
-        )));
+        // Symfony matches each entry as an unanchored regex, so a bare
+        // `cms.example.com` would also trust `cms.example.com.evil.test`.
+        // Plain hostnames are matched whole; anything else stays a regex.
+        return array_values(array_map(
+            static fn (string $host): string => preg_match('/^[a-z0-9.-]+$/i', $host) === 1 ? '^'.preg_quote($host).'$' : $host,
+            array_filter(array_map(trim(...), is_array($hosts) ? $hosts : explode(',', $hosts))),
+        ));
     }
 }

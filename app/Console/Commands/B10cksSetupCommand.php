@@ -10,7 +10,6 @@ use Illuminate\Console\Command;
 use Illuminate\Encryption\Encrypter;
 use Illuminate\Filesystem\Filesystem;
 use RuntimeException;
-use Throwable;
 
 class B10cksSetupCommand extends Command
 {
@@ -47,7 +46,6 @@ class B10cksSetupCommand extends Command
         }
 
         $this->callOrFail('subscriptions:backfill-free', []);
-        $this->ensurePublicStorageLink();
 
         $this->installState->write($profile);
 
@@ -202,29 +200,6 @@ class B10cksSetupCommand extends Command
                 'The "%s" command failed with exit code %d.',
                 $command,
                 $exitCode
-            ));
-        }
-    }
-
-    /**
-     * The app serves uploaded assets from public/storage -> storage/app/private
-     * (NOT Laravel's storage:link default of app/public). Zip extraction and
-     * FTP uploads commonly drop symlinks, so recreate it when missing.
-     */
-    private function ensurePublicStorageLink(): void
-    {
-        $link = public_path('storage');
-
-        if (file_exists($link) || is_link($link)) {
-            return;
-        }
-
-        try {
-            symlink(storage_path('app/private'), $link);
-        } catch (Throwable $exception) {
-            $this->warn(sprintf(
-                'Could not create the public/storage symlink (%s). Create it manually: public/storage -> storage/app/private.',
-                $exception->getMessage()
             ));
         }
     }

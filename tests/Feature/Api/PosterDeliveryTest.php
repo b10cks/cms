@@ -37,7 +37,7 @@ class PosterDeliveryTest extends TestCase
         parent::setUp();
 
         $this->user = User::factory()->create();
-        $this->space = Space::factory()->create();
+        $this->space = Space::factory()->withLive()->create();
         $this->assignSpaceRole($this->space, $this->user, 'owner');
 
         $this->storage = Storage::factory()->create([
@@ -125,7 +125,7 @@ class PosterDeliveryTest extends TestCase
     {
         $asset = $this->createVideoAsset(0);
 
-        $otherSpace = Space::factory()->create();
+        $otherSpace = Space::factory()->withLive()->create();
         $foreignStorage = Storage::factory()->create([
             'space_id' => $otherSpace->id,
             'is_default' => true,
@@ -136,6 +136,18 @@ class PosterDeliveryTest extends TestCase
 
         $this->get("/ilum/{$foreignStorage->id}/{$this->space->id}/{$asset->id}/clip.mp4")
             ->assertNotFound();
+    }
+
+    #[Test]
+    public function a_space_that_is_not_live_serves_no_files(): void
+    {
+        $asset = $this->createVideoAsset(0);
+        $url = "/ilum/{$this->storage->id}/{$this->space->id}/{$asset->id}/clip.mp4";
+        $this->get($url)->assertOk();
+
+        $this->space->update(['state' => 'error']);
+
+        $this->get($url)->assertNotFound();
     }
 
     #[Test]

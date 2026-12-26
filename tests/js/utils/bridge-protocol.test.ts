@@ -65,7 +65,9 @@ const send = (type: string, payload: Record<string, unknown>) =>
 
 beforeEach(() => {
   postToIframe.mockClear()
-  bridge = new PreviewBridge({ contentWindow } as unknown as HTMLIFrameElement)
+  bridge = new PreviewBridge({ contentWindow } as unknown as HTMLIFrameElement, {
+    allowedOrigins: ['https://site.test'],
+  })
 })
 
 afterEach(() => bridge.destroy())
@@ -90,7 +92,7 @@ describe('bridge protocol fixture', () => {
 
     examples.forEach((payload) => send(type, payload))
 
-    expect(postToIframe.mock.calls).toEqual(examples.map((payload) => [{ type, payload }, '*']))
+    expect(postToIframe.mock.calls).toEqual(examples.map((payload) => [{ type, payload }, 'https://site.test']))
   })
 
   it.each(outbound.filter(({ since }) => since > 0))(

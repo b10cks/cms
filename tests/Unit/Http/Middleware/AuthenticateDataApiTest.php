@@ -19,15 +19,17 @@ class AuthenticateDataApiTest extends TestCase
     use LazilyRefreshDatabase;
 
     private AuthenticateDataApi $middleware;
+
     private Request $request;
+
     private Space $space;
 
     protected function setUp(): void
     {
         parent::setUp();
 
-        $this->middleware = new AuthenticateDataApi();
-        $this->request = new Request();
+        $this->middleware = new AuthenticateDataApi;
+        $this->request = new Request;
 
         $router = app('router');
         $router->get('/{space}/', function () {
@@ -104,12 +106,29 @@ class AuthenticateDataApiTest extends TestCase
     }
 
     #[Test]
+    public function malformed_tokens_are_rejected_and_counted_like_unknown_ones(): void
+    {
+        foreach ([['valid-token'], str_repeat('a', 151), "valid-tok\u{00e9}n", 'VALID-TOKEN'] as $token) {
+            $this->mockRoute(['token' => $token]);
+
+            try {
+                $this->middleware->handle($this->request, fn () => 'next');
+                $this->fail('A malformed token was accepted: '.json_encode($token));
+            } catch (UnauthorizedHttpException $e) {
+                $this->assertSame('Invalid or expired api token', $e->getMessage());
+            }
+        }
+
+        $this->assertSame(4, \Illuminate\Support\Facades\RateLimiter::attempts('api|unknown-token|'.$this->request->ip()));
+    }
+
+    #[Test]
     public function it_fails_with_expired_token(): void
     {
         Token::factory()->create([
             'space_id' => $this->space->id,
             'token' => 'expired-token',
-            'expires_at' => now()->subDay()
+            'expires_at' => now()->subDay(),
         ]);
 
         $this->mockRoute(['token' => 'expired-token']);
@@ -126,7 +145,7 @@ class AuthenticateDataApiTest extends TestCase
         Token::factory()->create([
             'space_id' => $this->space->id,
             'token' => 'perpetual-token',
-            'expires_at' => null
+            'expires_at' => null,
         ]);
 
         $this->mockRoute(['token' => 'perpetual-token']);
@@ -153,5 +172,30 @@ class AuthenticateDataApiTest extends TestCase
         $this->expectExceptionMessage('Invalid or expired api token');
 
         $this->middleware->handle($this->request, fn () => null);
+    }
+
+    #[Test]
+    public function it_enforces_the_execution_limit_without_usage_tracking(): void
+    {
+        config(['app.track_usage' => false]);
+        $limited = Token::factory()->create([
+            'space_id' => $this->space->id,
+            'token' => 'limited-token',
+            'execution_limit' => 2,
+        ]);
+
+        $this->mockRoute(['token' => 'valid-token']);
+        $this->middleware->handle($this->request, fn () => 'next');
+        $this->assertSame(0, $this->token->fresh()->execution_count, 'A token without a limit must not cost a write.');
+
+        $this->mockRoute(['token' => 'limited-token']);
+        $this->middleware->handle($this->request, fn () => 'next');
+        $this->middleware->handle($this->request, fn () => 'next');
+        $this->assertSame(2, $limited->fresh()->execution_count);
+
+        $this->expectException(UnauthorizedHttpException::class);
+        $this->expectExceptionMessage('Token usage limit exceeded');
+
+        $this->middleware->handle($this->request, fn () => 'next');
     }
 }

@@ -2952,11 +2952,13 @@
         "regenerateConfirm": "Regenerate"
       },
       "disableTitle": "Disable Two-Factor Authentication",
-      "disableDescription": "Confirm your password to disable 2FA.",
+      "disableDescription": "Confirm your password and a current code to disable 2FA.",
       "disableWarning": "Without 2FA, your account is less protected. Only turn this off if you have a good reason.",
       "disableConfirm": "Yes, turn off 2FA",
       "passwordLabel": "Current Password",
       "passwordPlaceholder": "Enter your password",
+      "codeLabel": "Authenticator or backup code",
+      "codePlaceholder": "6-digit code or backup code",
       "disableSuccess": "2FA disabled successfully",
       "disableError": "Couldn't disable 2FA. {error}"
     },
@@ -6580,7 +6582,9 @@
       "reasonPlaceholder": "Ticket #4821: restore owner access",
       "duration": "Duration",
       "minutes": "{count} minutes",
-      "submit": "Elevate"
+      "submit": "Elevate",
+      "stepUpTotp": "Elevating needs your second factor.",
+      "stepUpPassword": "Elevating needs your password."
     },
     "banner": {
       "viewing": {

@@ -35,6 +35,16 @@ class IconifyController
 
     private const MAX_ICONS = 5000;
 
+    /** How many icons one `?icons=` list may name. */
+    private const MAX_REQUESTED_ICONS = 200;
+
+    /**
+     * A CSS colour the responses may carry: hex, a keyword, or an rgb()/hsl()
+     * function of numbers. Anything else could close the attribute or the
+     * url() it is written into.
+     */
+    private const COLOR_PATTERN = '/^(?:#[0-9a-f]{3,8}|[a-z]{3,32}|(?:rgb|rgba|hsl|hsla)\([0-9.,% \/a-z]{1,48}\))$/iD';
+
     // -------------------------------------------------------------------------
     // JSON / metadata endpoints
     // -------------------------------------------------------------------------
@@ -44,7 +54,7 @@ class IconifyController
         $this->abortIfUnknownPrefix($prefix);
 
         $requested    = $this->parseIconList($request->query('icons'));
-        $strokeWidth  = $this->parseStrokeWidth($request->query('stroke-width'));
+        $strokeWidth  = $this->parseStrokeWidth($this->queryString($request, 'stroke-width'));
 
         $query = Icon::query();
         if ($requested !== null) {
@@ -101,16 +111,23 @@ class IconifyController
 
     public function search(Request $request): JsonResponse
     {
-        $term  = trim((string) $request->query('query', ''));
-        $limit = min(max((int) $request->query('limit', 64), 1), 999);
+        $term  = trim($this->queryString($request, 'query') ?? '');
+        $limit = min(max((int) ($this->queryString($request, 'limit') ?? 64), 1), 999);
 
         $query = Icon::query();
         if ($term !== '') {
-            $query->where(function ($builder) use ($term) {
+            // The term is matched as text: `%` and `_` are not wildcards.
+            // Explicit ESCAPE '!' works identically on SQLite and MySQL/MariaDB.
+            $like = '%'.str_replace(['!', '%', '_'], ['!!', '!%', '!_'], Str::limit($term, 100, '')).'%';
+            $query->where(function ($builder) use ($term, $like) {
+                $grammar = $builder->getGrammar();
                 // `key` is an ASCII column; MySQL errors (3988) on a non-ASCII term.
-                $builder->when(Str::isAscii($term), fn ($q) => $q->orWhere('key', 'LIKE', "%{$term}%"))
-                    ->orWhere('name', 'LIKE', "%{$term}%")
-                    ->orWhere('description', 'LIKE', "%{$term}%");
+                $builder->when(
+                    Str::isAscii($term),
+                    fn ($q) => $q->orWhereRaw($grammar->wrap('key')." LIKE ? ESCAPE '!'", [$like]),
+                )
+                    ->orWhereRaw($grammar->wrap('name')." LIKE ? ESCAPE '!'", [$like])
+                    ->orWhereRaw($grammar->wrap('description')." LIKE ? ESCAPE '!'", [$like]);
             });
         }
 
@@ -147,13 +164,13 @@ class IconifyController
         $icon = Str::isAscii($name) ? Icon::query()->where('key', $name)->first() : null;
         abort_unless($icon !== null, 404);
 
-        $color  = is_string($request->query('color')) ? $request->query('color') : null;
-        $width  = $request->filled('width') ? $request->query('width') : null;
-        $height = $request->filled('height') ? $request->query('height') : null;
-        $flip   = (string) $request->query('flip', '');
-        $rotate = $this->parseRotate($request->query('rotate'));
-        $box    = $this->parseBool($request->query('box'));
-        $stroke = $this->parseStrokeWidth($request->query('stroke-width'));
+        $color  = $this->parseColor($request->query('color'));
+        $width  = $this->queryString($request, 'width') ?: null;
+        $height = $this->queryString($request, 'height') ?: null;
+        $flip   = $this->queryString($request, 'flip') ?? '';
+        $rotate = $this->parseRotate($this->queryString($request, 'rotate'));
+        $box    = $this->parseBool($this->queryString($request, 'box'));
+        $stroke = $this->parseStrokeWidth($this->queryString($request, 'stroke-width'));
 
         $body = $icon->body;
 
@@ -201,7 +218,7 @@ class IconifyController
         $this->abortIfUnknownPrefix($prefix);
 
         $requested = $this->parseIconList($request->query('icons'));
-        $stroke    = $this->parseStrokeWidth($request->query('stroke-width'));
+        $stroke    = $this->parseStrokeWidth($this->queryString($request, 'stroke-width'));
 
         $query = Icon::query();
         if ($requested !== null) {
@@ -290,17 +307,16 @@ class IconifyController
 
     private function cssResponse(Collection $icons, Request $request): Response
     {
+        $mode = $this->queryString($request, 'mode');
         $opts = [
-            'color'    => $request->query('color') ?: null,
-            'flip'     => (string) $request->query('flip', ''),
-            'rotate'   => $this->parseRotate($request->query('rotate')),
-            'mode'     => in_array($request->query('mode'), ['mask', 'background'], true)
-                            ? $request->query('mode')
-                            : null,
-            'selector' => $this->sanitizeCssSelector($request->query('selector'), '.icon--{prefix}--{name}'),
-            'common'   => $this->sanitizeCssSelector($request->query('common'), '.icon--{prefix}'),
-            'var'      => preg_replace('/[^a-z0-9-]/i', '', (string) $request->query('var', 'svg')) ?: 'svg',
-            'stroke'   => $this->parseStrokeWidth($request->query('stroke-width')),
+            'color'    => $this->parseColor($request->query('color')),
+            'flip'     => $this->queryString($request, 'flip') ?? '',
+            'rotate'   => $this->parseRotate($this->queryString($request, 'rotate')),
+            'mode'     => in_array($mode, ['mask', 'background'], true) ? $mode : null,
+            'selector' => $this->sanitizeCssSelector($this->queryString($request, 'selector'), '.icon--{prefix}--{name}'),
+            'common'   => $this->sanitizeCssSelector($this->queryString($request, 'common'), '.icon--{prefix}'),
+            'var'      => preg_replace('/[^a-z0-9-]/i', '', $this->queryString($request, 'var') ?? 'svg') ?: 'svg',
+            'stroke'   => $this->parseStrokeWidth($this->queryString($request, 'stroke-width')),
         ];
 
         return response($this->renderCss($icons, $opts), 200, ['Content-Type' => 'text/css; charset=utf-8']);
@@ -391,7 +407,8 @@ class IconifyController
      *
      * currentColor is replaced with the specified color (default: black) because CSS
      * mask/background contexts cannot inherit it from the surrounding document.
-     * Single quotes are used in SVG attributes so < > # are the only chars needing encoding.
+     * The whole document is percent-encoded: quotes, backslashes, parentheses
+     * and line breaks would otherwise end the url() or the rule around it.
      */
     private function buildCssDataUrl(Icon $icon, array $opts): string
     {
@@ -414,12 +431,7 @@ class IconifyController
             . $body
             . '</svg>';
 
-        // Convert all remaining double quotes to single quotes (body attributes),
-        // then percent-encode the characters that must be encoded in CSS url() values.
-        $svg     = str_replace('"', "'", $svg);
-        $encoded = str_replace(['<', '>', '#'], ['%3C', '%3E', '%23'], $svg);
-
-        return 'data:image/svg+xml,' . $encoded;
+        return 'data:image/svg+xml,' . rawurlencode(str_replace('"', "'", $svg));
     }
 
     // -------------------------------------------------------------------------
@@ -557,19 +569,46 @@ class IconifyController
     }
 
     /** @return string[]|null  null = no filter (return all icons) */
-    private function parseIconList(?string $icons): ?array
+    private function parseIconList(mixed $icons): ?array
     {
-        if ($icons === null || trim($icons) === '') {
+        if (! is_string($icons) || trim($icons) === '') {
             return null;
         }
 
         // Icon keys are ASCII; a non-ASCII key can't exist and MySQL errors (3988) comparing one.
-        return collect(explode(',', $icons))
+        $keys = collect(explode(',', $icons))
             ->map(fn ($k) => trim($k))
             ->filter(fn ($k) => $k !== '' && Str::isAscii($k))
             ->unique()
-            ->values()
-            ->all();
+            ->values();
+
+        abort_if($keys->count() > self::MAX_REQUESTED_ICONS, 400, 'Too many icons requested.');
+
+        return $keys->all();
+    }
+
+    /** A query value that is a string, or null for a missing or array one. */
+    private function queryString(Request $request, string $key): ?string
+    {
+        $value = $request->query($key);
+
+        return is_string($value) ? $value : null;
+    }
+
+    /** A colour to write into SVG or CSS, null when none was asked for; 400 for anything else. */
+    private function parseColor(mixed $value): ?string
+    {
+        if ($value === null || $value === '') {
+            return null;
+        }
+
+        abort_unless(
+            is_string($value) && strlen($value) <= 64 && preg_match(self::COLOR_PATTERN, $value) === 1,
+            400,
+            'Invalid color.',
+        );
+
+        return $value;
     }
 
     private function attrString(array $attrs): string

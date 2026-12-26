@@ -165,7 +165,11 @@ class ImageTransformationManager extends Manager
             }
 
             if (class_exists(\Imagick::class)) {
-                return max(1, new \Imagick($tempFile)->getNumberImages());
+                // pingImage reads the headers only; the constructor decoded every frame.
+                $imagick = new \Imagick;
+                $imagick->pingImage($tempFile);
+
+                return max(1, $imagick->getNumberImages());
             }
         } catch (\Throwable) {
             // Unreadable or single-frame format; fall through to the still-image count.
@@ -237,6 +241,7 @@ class ImageTransformationManager extends Manager
             // An animation too long to decode whole is still a legitimate image:
             // deliver its first frame instead of failing on every request.
             $image = $driver->loadFromFile($tempFile, $firstFrameOnly, $this->loadShrink($tempFile, $transformation));
+            $this->assertOutputWithinLimit($image, $transformation, $tempFile);
             $outputFormat = $this->determineOutputFormat($transformation->format, $driver, $image);
             $processedImage = $this->applyOperation($image, $transformation);
             $options = $this->getFormatOptions($outputFormat, $transformation->quality);
@@ -252,6 +257,61 @@ class ImageTransformationManager extends Manager
                 unlink($tempFile);
             }
         }
+    }
+
+    /**
+     * Every frame of an animation is transformed, so its output counts once
+     * per frame. Checked before any frame is touched. `original` is left out:
+     * it is the source itself, which the source limits already bound.
+     *
+     * @throws ImageSourceTooLargeException
+     */
+    private function assertOutputWithinLimit(ImageInterface $image, ImageTransformation $transformation, string $tempFile): void
+    {
+        $outputPixels = $this->outputPixels($image, $transformation);
+        if ($outputPixels === null) {
+            return;
+        }
+
+        $animated = $image->isAnimated();
+        $maxPixels = (int) $this->config->get(
+            $animated ? 'ilum.max_animation_output_pixels' : 'ilum.max_output_pixels',
+            $animated ? 50_000_000 : 25_000_000,
+        );
+
+        if ($maxPixels > 0 && $outputPixels * ($animated ? $this->frameCount($tempFile) : 1) > $maxPixels) {
+            throw ImageSourceTooLargeException::output($maxPixels);
+        }
+    }
+
+    /** Pixels in one output frame, or null when the operation does not change the size. */
+    private function outputPixels(ImageInterface $image, ImageTransformation $transformation): ?int
+    {
+        $params = $transformation->params;
+
+        return match ($transformation->operation) {
+            'fit', 'smartfit', 'fitfocus', 'crop' => (int) $params['width'] * (int) $params['height'],
+            'cropresize' => (int) $params['targetWidth'] * (int) $params['targetHeight'],
+            'resize' => $this->resizedPixels($image, $params['width'] ?? null, $params['height'] ?? null),
+            default => null,
+        };
+    }
+
+    /** A resize never upscales, so the output is at most the source frame. */
+    private function resizedPixels(ImageInterface $image, ?int $width, ?int $height): int
+    {
+        $sourceWidth = $image->getWidth();
+        $sourceHeight = $image->getHeight();
+
+        $scale = match (true) {
+            $width !== null && $height !== null => min($width / $sourceWidth, $height / $sourceHeight),
+            $width !== null => $width / $sourceWidth,
+            $height !== null => $height / $sourceHeight,
+            default => 1.0,
+        };
+        $scale = min($scale, 1.0);
+
+        return max(1, (int) round($sourceWidth * $scale)) * max(1, (int) round($sourceHeight * $scale));
     }
 
     /**
@@ -369,26 +429,53 @@ class ImageTransformationManager extends Manager
             rename($tempFile, $tempPath);
         }
 
+        $maxBytes = (int) $this->config->get('ilum.max_source_bytes', 512_000_000);
+
+        if ($maxBytes > 0) {
+            try {
+                if ($disk->size($fullPath) > $maxBytes) {
+                    @unlink($tempPath);
+                    throw ImageSourceTooLargeException::bytes($maxBytes);
+                }
+            } catch (ImageSourceTooLargeException $e) {
+                throw $e;
+            } catch (\Throwable) {
+                // Fall back to the streaming byte cap when size metadata is unavailable.
+            }
+        }
+
         $sourceStream = $disk->readStream($fullPath);
-        if (! $sourceStream) {
-            Log::error("Failed to get stream for: {$fullPath}");
+        $tempStream = $sourceStream ? fopen($tempPath, 'wb') : false;
+
+        if (! $sourceStream || $tempStream === false) {
+            if ($sourceStream) {
+                fclose($sourceStream);
+            }
+            @unlink($tempPath);
+            Log::error("Failed to copy the source for: {$fullPath}");
 
             return null;
         }
 
-        $tempStream = fopen($tempPath, 'wb');
-
-        if ($tempStream === false) {
+        try {
+            // One byte past the limit tells an oversized source from one that fits exactly.
+            $copied = stream_copy_to_stream($sourceStream, $tempStream, $maxBytes > 0 ? $maxBytes + 1 : null);
+        } finally {
             fclose($sourceStream);
-            Log::error("Failed to open temporary file for: {$fullPath}");
-
-            return null;
+            fclose($tempStream);
         }
 
-        stream_copy_to_stream($sourceStream, $tempStream);
+        if ($copied === false || ($maxBytes > 0 && $copied > $maxBytes)) {
+            @unlink($tempPath);
 
-        fclose($sourceStream);
-        fclose($tempStream);
+            if ($copied === false) {
+                Log::error("Failed to copy the source for: {$fullPath}");
+
+                return null;
+            }
+
+            throw ImageSourceTooLargeException::bytes($maxBytes);
+        }
 
         return $tempPath;
     }

@@ -46,6 +46,7 @@ class BackupController extends Controller
 
     public function show(Space $space, SpaceBackup $backup): BackupDetailResource
     {
+        $this->ensureBelongsTo($space, $backup);
         $this->authorize('view', $backup);
         
         $backup->load('creator');
@@ -55,6 +56,7 @@ class BackupController extends Controller
 
     public function update(UpdateBackupRequest $request, Space $space, SpaceBackup $backup): BackupDetailResource
     {
+        $this->ensureBelongsTo($space, $backup);
         $this->authorize('update', $backup);
         
         $backup->fill($request->validated());
@@ -70,10 +72,17 @@ class BackupController extends Controller
 
     public function destroy(Space $space, SpaceBackup $backup, DeleteBackupAction $action): JsonResponse
     {
+        $this->ensureBelongsTo($space, $backup);
         $this->authorize('delete', $backup);
         
         $action->execute($backup);
 
         return response()->json(null, 204);
+    }
+
+    /** Under another space's URL a backup does not exist, whatever the caller may see there. */
+    private function ensureBelongsTo(Space $space, SpaceBackup $backup): void
+    {
+        abort_unless($backup->space_id === $space->id, 404);
     }
 }

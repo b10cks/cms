@@ -19,7 +19,7 @@ class TokenUsageService
 
     public function startExecution(Token $token, $start): ?TokenExecution
     {
-        if (!self::trackingEnabled()) {
+        if (! self::trackingEnabled()) {
             return null;
         }
 
@@ -32,14 +32,14 @@ class TokenUsageService
 
     public function completeExecution(?TokenExecution $execution): void
     {
-        if (!self::trackingEnabled() || !$execution) {
+        if (! self::trackingEnabled() || ! $execution) {
             return;
         }
 
         dispatch(fn () => \DB::transaction(function () use ($execution) {
             $execution->update([
                 'status' => 'completed',
-                'completed_at' => now()
+                'completed_at' => now(),
             ]);
 
             self::incrementExecutionCount($execution->token);
@@ -50,15 +50,15 @@ class TokenUsageService
 
     public function failExecution(?TokenExecution $execution, \Throwable $error): void
     {
-        if (!self::trackingEnabled() || !$execution) {
+        if (! self::trackingEnabled() || ! $execution) {
             return;
         }
 
-        dispatch(fn() => \DB::transaction(function () use ($execution, $error) {
+        dispatch(fn () => \DB::transaction(function () use ($execution, $error) {
             $execution->update([
                 'status' => 'failed',
                 'error' => $error->getMessage(),
-                'completed_at' => now()
+                'completed_at' => now(),
             ]);
 
             self::incrementExecutionCount($execution->token);
@@ -67,15 +67,27 @@ class TokenUsageService
         )->afterResponse();
     }
 
-    public function canExecute(Token $token): bool
+    /**
+     * Counts a request against the token's limit and says whether it still
+     * fits. Check and count are one statement, so the limit holds without
+     * usage tracking and under parallel requests. A token without a limit
+     * costs no write here.
+     */
+    public function consumeExecution(Token $token): bool
     {
-        return $token->execution_limit === null
-            || $token->execution_count < $token->execution_limit;
+        if ($token->execution_limit === null) {
+            return true;
+        }
+
+        return Token::query()
+            ->whereKey($token->getKey())
+            ->where('execution_count', '<', $token->execution_limit)
+            ->increment('execution_count') > 0;
     }
 
     public function getStatistics(Token $token, string $periodType, ?Carbon $startDate = null, ?Carbon $endDate = null): Collection
     {
-        if (!self::trackingEnabled()) {
+        if (! self::trackingEnabled()) {
             return collect();
         }
 
@@ -96,7 +108,7 @@ class TokenUsageService
 
     public function getRecentExecutions(Token $token, int $limit = 50): Collection
     {
-        if (!self::trackingEnabled()) {
+        if (! self::trackingEnabled()) {
             return collect();
         }
 
@@ -109,7 +121,7 @@ class TokenUsageService
 
     public function getExecutionTrends(Token $token, PeriodType $periodType = PeriodType::DAILY, int $periods = 30): Collection
     {
-        if (!self::trackingEnabled()) {
+        if (! self::trackingEnabled()) {
             return collect();
         }
 
@@ -123,17 +135,20 @@ class TokenUsageService
 
     protected static function incrementExecutionCount(Token $token): void
     {
-        if (!self::trackingEnabled()) {
+        if (! self::trackingEnabled()) {
             return;
         }
 
-        $token->increment('execution_count');
+        // A limited token was already counted by consumeExecution().
+        if ($token->execution_limit === null) {
+            $token->increment('execution_count');
+        }
         $token->update(['last_used_at' => now()]);
     }
 
     protected static function aggregateStats(TokenExecution $execution): void
     {
-        if (!self::trackingEnabled()) {
+        if (! self::trackingEnabled()) {
             return;
         }
 
@@ -171,8 +186,8 @@ class TokenUsageService
                             $duration
                         )),
                     'total_executions' => DB::raw('total_executions + 1'),
-                    'successful_executions' => DB::raw('successful_executions + ' . ($failed ? 0 : 1)),
-                    'failed_executions' => DB::raw('failed_executions + ' . ($failed ? 1 : 0)),
+                    'successful_executions' => DB::raw('successful_executions + '.($failed ? 0 : 1)),
+                    'failed_executions' => DB::raw('failed_executions + '.($failed ? 1 : 0)),
                 ]
             );
         }

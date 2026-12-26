@@ -63,6 +63,24 @@ class DataEntryDeliveryTest extends TestCase
     }
 
     #[Test]
+    public function a_dimension_is_one_key_never_a_path_or_wildcard(): void
+    {
+        $source = DataSource::factory()->create(['slug' => 'labels']);
+        DataEntry::factory()->create([
+            'data_source_id' => $source->id,
+            'key' => 'greeting',
+            'value' => 'Hello',
+            'dimensions' => ['de' => 'Hallo', 'fr' => 'Bonjour'],
+        ]);
+
+        foreach (['*', 'de.0', ['de']] as $dimension) {
+            $this->getJson($this->entriesUrl($source, ['dimension' => $dimension]))
+                ->assertOk()
+                ->assertJsonPath('data.0.value', 'Hello');
+        }
+    }
+
+    #[Test]
     public function it_delivers_parsed_values_for_shaped_sources(): void
     {
         $source = DataSource::factory()->create([

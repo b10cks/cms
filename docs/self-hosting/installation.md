@@ -64,7 +64,7 @@ Images are published for every release tag to [Docker Hub](https://hub.docker.co
 Download `b10cks-cms-webhost-<version>.tar.gz` (or `.zip`) from the [GitHub releases](https://github.com/b10cks/cms/releases) — it ships `vendor/` and the built admin UI, so nothing needs to be compiled on the host.
 
 1. Extract the archive and point your domain's web root at the `public/` directory.
-2. Copy `.env.example` to `.env` and fill in `APP_URL` and the database credentials your hoster gave you.
+2. Copy `.env.example` to `.env` and fill in `APP_URL` and the database credentials your hoster gave you. If the host puts a reverse proxy in front of PHP, set `TRUSTED_PROXIES` to its address range (see the [configuration reference](configuration.md)).
 3. Open `https://your-domain.example/setup` in the browser. The installer runs once and disarms itself.
 4. Add one cron job — it drives the scheduler *and* drains the queue:
 
@@ -160,6 +160,8 @@ php artisan queue:restart
 ### Webhost package
 
 For the webhost package: extract the new archive over the old tree (keep your `.env` and `storage/`), then run `php artisan b10cks:upgrade`. Re-arming the HTTP installer is **not** needed — migrations are the only upgrade step.
+
+Packages before this release shipped a `public/storage` link to `storage/app/private`, and `b10cks:setup` recreated it. Nothing reads through it, and it serves the private default disk as static files. Delete `public/storage` on an existing install.
 
 ::: warning Migrate space databases too, not just the management one
 `php artisan migrate` alone is **not** enough on any of these paths. It updates the management database, while each space carries its own schema — one database per space on the standard profile, prefixed tables or a SQLite file per space on the shared profile. `b10cks:upgrade` runs both, applying space migrations only where they are actually pending. If you have previously upgraded with `migrate` alone, run `php artisan b10cks:upgrade --force` once to catch the spaces up.

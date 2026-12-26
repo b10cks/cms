@@ -36,6 +36,19 @@ class SpaceTenantIsolationTest extends TestCase
     }
 
     #[Test]
+    public function a_non_member_learns_nothing_about_records_in_the_space(): void
+    {
+        $space = Space::factory()->create();
+        $this->setUpSpaceTesting($space);
+
+        Sanctum::actingAs(User::factory()->create());
+
+        // Membership is checked before {content} is bound, so a missing
+        // record answers like an existing one: 403, never 404.
+        $this->getJson("/mgmt/v1/spaces/{$space->id}/contents/01missingcontent0000000000")->assertForbidden();
+    }
+
+    #[Test]
     public function a_member_can_reach_their_own_spaces_scoped_routes(): void
     {
         $space = Space::factory()->create();

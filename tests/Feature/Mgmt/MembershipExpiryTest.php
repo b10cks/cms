@@ -7,6 +7,7 @@ use App\Models\Management\Space;
 use App\Models\Management\Team;
 use App\Models\System\AuditLog;
 use App\Models\User;
+use App\Services\Auth\AuthorizationService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
@@ -110,6 +111,44 @@ class MembershipExpiryTest extends TestCase
 
         $removal = AuditLog::query()->where('action', 'member_removed')->firstOrFail();
         $this->assertSame('expired', $removal->metadata['reason']);
+    }
+
+    #[Test]
+    public function access_ends_at_its_date_without_waiting_for_the_sweep(): void
+    {
+        $member = User::factory()->create();
+        $space = Space::factory()->create();
+        $this->assignSpaceRole($space, $member, 'editor');
+        DB::table('space_user')->where('user_id', $member->id)->update(['expires_at' => now()->addMinutes(5)]);
+
+        $authorization = fn () => new AuthorizationService(app(\App\Services\Auth\RoleService::class));
+
+        $this->assertTrue($authorization()->canInSpace($member, $space, 'space.view'));
+
+        // The graph cached above must not outlive the membership.
+        $this->travel(6)->minutes();
+
+        $this->assertFalse($authorization()->canInSpace($member, $space, 'space.view'));
+    }
+
+    #[Test]
+    public function members_of_a_parent_team_lose_cached_access_when_a_space_changes(): void
+    {
+        $parentOwner = User::factory()->create();
+        $parent = Team::factory()->create();
+        $child = Team::factory()->create(['parent_id' => $parent->id]);
+        $space = Space::factory()->create(['team_id' => $child->id]);
+        $this->assignTeamRole($parent, $parentOwner, 'owner');
+
+        $authorization = app(AuthorizationService::class);
+        $this->assertContains($space->id, $authorization->accessibleSpaceIds($parentOwner));
+
+        $space->forceFill(['team_id' => Team::factory()->create()->id])->save();
+        $authorization->invalidateSpace($space->fresh());
+        // A transfer invalidates the tree the space left, as SpaceController::update does.
+        $authorization->invalidateTeamTree($child);
+
+        $this->assertNotContains($space->id, (new AuthorizationService(app(\App\Services\Auth\RoleService::class)))->accessibleSpaceIds($parentOwner));
     }
 
     #[Test]
