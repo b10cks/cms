@@ -5,6 +5,7 @@ namespace App\Http\Middleware;
 use Closure;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Vite;
+use Symfony\Component\HttpFoundation\BinaryFileResponse;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
@@ -56,6 +57,11 @@ class SecurityHeaders
 
     private function policy(Request $request, Response $response, string $nonce): string
     {
+        // VitePress builds the HTML and inline bootstrap scripts ahead of time.
+        if ($request->routeIs('docs') && $response instanceof BinaryFileResponse) {
+            return "frame-ancestors 'none'; object-src 'none'; base-uri 'none'; script-src 'self' 'unsafe-inline'";
+        }
+
         // Laravel's debug error page runs its own inline script.
         if ($response->getStatusCode() >= 400 && config('app.debug')) {
             return "frame-ancestors 'none'";
